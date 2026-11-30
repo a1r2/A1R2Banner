@@ -1,5 +1,8 @@
 import XCTest
 import SwiftUI
+#if os(iOS)
+import UIKit
+#endif
 @testable import A1R2Banner
 
 final class BannerSizingTests: XCTestCase {
@@ -36,6 +39,20 @@ final class BannerSizingTests: XCTestCase {
         for value: CGFloat in [0.00001, 0.005, 1000] {
             XCTAssertEqual(BannerSizing.scale(value), value, "explicit positive artwork scales must not silently become native size")
         }
+    }
+
+    @MainActor
+    func testOriginalDefaultProportionsAndExplicitOverrides() {
+        #if os(iOS)
+        let expected: CGFloat = UIDevice.current.userInterfaceIdiom == .pad ? 0.5 : 0.4
+        #else
+        let expected: CGFloat = 1
+        #endif
+        XCTAssertEqual(BannerSizing.renderScale(nil), expected)
+        for explicit: CGFloat in [0.4, 0.5, 1, 2] {
+            XCTAssertEqual(BannerSizing.renderScale(explicit), explicit)
+        }
+        XCTAssertEqual(BannerSizing.renderScale(GlassBanner(title: "Native").bannerProperties.renderScale), 1)
     }
 
     func testExplicitScaleHasMeasuredFootprint() {

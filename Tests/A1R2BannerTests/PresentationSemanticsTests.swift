@@ -66,6 +66,9 @@ final class PresentationSemanticsTests: XCTestCase {
         window?.isHidden = true
         let controller = UIViewController()
         let hosting = UIHostingController(rootView: viewCanvas(view, width: width).ignoresSafeArea())
+        // The fixture supplies its own finite usable region. In particular,
+        // Duo window safe areas must not shift/crop this virtual test canvas.
+        hosting.safeAreaRegions = []
         let scene = UIApplication.shared.connectedScenes.compactMap { $0 as? UIWindowScene }.first!
         let window = UIWindow(windowScene: scene)
         window.frame = scene.coordinateSpace.bounds

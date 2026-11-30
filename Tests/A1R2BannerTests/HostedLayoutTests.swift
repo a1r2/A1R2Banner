@@ -330,7 +330,7 @@ final class HostedLayoutTests: XCTestCase {
             await host(BannerView(banner: ProbeBanner(kind: 6, renderScale: scale)),
                        size: CGSize(width: 360, height: 200))
             let paint = try XCTUnwrap(frames["content6"])
-            XCTAssertEqual(paint.width, 916 * (scale ?? 1), accuracy: 1)
+            XCTAssertEqual(paint.width, 916 * BannerSizing.renderScale(scale), accuracy: 1)
             XCTAssertTrue(paint.width.isFinite && paint.height.isFinite)
         }
     }
@@ -472,29 +472,37 @@ final class HostedLayoutTests: XCTestCase {
         }
     }
 
-    func testSpringOvershootVisibilityUsesAnimationCompletion() async throws {
-        for drawing in [true, false] {
-            await host(Color.black.overlay {
-                BannerRegionLayout(position: .topTrailing) {
-                    Color.red.frame(width: 80, height: 40)
-                        .modifier(BannerMotion(progress: 1.1, edge: .leading, direction: .leftToRight,
-                                               offset: 0, reduceMotion: false, isDrawing: drawing))
-                }.clipped()
-            }, size: CGSize(width: 360, height: 300))
-            let image = try snapshot("spring-overshoot-\(drawing)")
-            var bytes = [UInt8](repeating: 0, count: image.width * image.height * 4)
-            bytes.withUnsafeMutableBytes { buffer in
-                let context = CGContext(data: buffer.baseAddress, width: image.width, height: image.height,
-                    bitsPerComponent: 8, bytesPerRow: image.width * 4, space: CGColorSpaceCreateDeviceRGB(),
-                    bitmapInfo: CGImageAlphaInfo.premultipliedLast.rawValue)!
-                context.draw(image, in: CGRect(x: 0, y: 0, width: image.width, height: image.height))
-            }
-            let redPixels = stride(from: 0, to: bytes.count, by: 4).filter {
-                bytes[$0] > 180 && bytes[$0 + 1] < 80 && bytes[$0 + 2] < 80
-            }.count
-            if drawing { XCTAssertGreaterThan(redPixels, 0, "spring overshoot is not animation completion") }
-            else { XCTAssertEqual(redPixels, 0, "completed drawing is hidden while measurement remains") }
+    func testExitAllocationRetiresAfterNativeTransitionCompletion() async throws {
+        ExitAllocationClock.mounted = nil
+        await host(BannerPresentation(banner: ExitAllocationBanner())
+            .record("exit-allocation"), size: CGSize(width: 360, height: 300), animated: true)
+        let start = try XCTUnwrap(ExitAllocationClock.mounted)
+        for (time, expected): (Double, CGSize) in [(1.55, CGSize(width: 80, height: 40)), (3.1, .zero)] {
+            let wait = Duration.seconds(time) - start.duration(to: .now)
+            if wait > .zero { try await Task.sleep(for: wait) }
+            refreshFrames()
+            let allocation = try XCTUnwrap(frames["exit-allocation"])
+            print("EXIT_ALLOCATION time=\(time) size=\(allocation.size)")
+            XCTAssertEqual(allocation.width, expected.width, accuracy: 0.5)
+            XCTAssertEqual(allocation.height, expected.height, accuracy: 0.5)
         }
+        XCTAssertNil(NativeFrames.views["exit-content"]?.window, "the native transition must retire its body")
+    }
+
+    func testMeasuredPileSettlesWithoutGeometryFeedback() async throws {
+        let geometry = ChangingRegion()
+        let manager = BannerManager<ProbeBanner>(stackGap: 7)
+        for kind in [0, 2, 7] { manager.enqueue(ProbeBanner(kind: kind, position: .bottomTrailing, stacks: true)) }
+        LayoutPasses.count = 0
+        await host(StableMeasuredPile(geometry: geometry, manager: manager), size: CGSize(width: 800, height: 500))
+        for width: CGFloat in [0, 1, 120, 800, 360] {
+            geometry.width = width
+            try await Task.sleep(for: .milliseconds(300))
+            let count = LayoutPasses.count
+            try await Task.sleep(for: .milliseconds(150))
+            XCTAssertEqual(LayoutPasses.count, count, "measured offsets must not invalidate measurement at width \(width)")
+        }
+        manager.clear()
     }
 
     #if os(macOS)
@@ -502,15 +510,20 @@ final class HostedLayoutTests: XCTestCase {
         var bannerHits = 0
         var backgroundHits = 0
         await host(Color.green.onTapGesture { backgroundHits += 1 }.overlay {
-            BannerRegionLayout(position: .topCenter) {
-                Color.red.frame(width: 80, height: 40).onTapGesture { bannerHits += 1 }
-                    .modifier(BannerMotion(progress: 0.5, edge: .top, direction: .leftToRight,
-                                           offset: 0, reduceMotion: false))
-            }
-            .frame(width: 240, height: 100).clipped().modifier(BannerHostHits())
-                .record("moving-host")
-        }, size: CGSize(width: 360, height: 300))
+            BannerView(banner: MovingHitBanner(onTap: { bannerHits += 1 }))
+                .frame(width: 240, height: 100).record("moving-host")
+        }, size: CGSize(width: 360, height: 300), animated: true)
         let region = try XCTUnwrap(frames["moving-host"])
+        var visible = CGRect.null
+        for _ in 0..<100 {
+            refreshFrames()
+            if let moving = frames["moving-content"] {
+                visible = moving.intersection(region)
+                if !visible.isNull && visible.height >= 10 { break }
+            }
+            try await Task.sleep(for: .milliseconds(50))
+        }
+        XCTAssertFalse(visible.isNull, "native transition must reach the visible host")
         let window = try XCTUnwrap(window)
         func click(y: CGFloat) {
             for type: NSEvent.EventType in [.leftMouseDown, .leftMouseUp] {
@@ -520,11 +533,11 @@ final class HostedLayoutTests: XCTestCase {
                     context: nil, eventNumber: 1, clickCount: 1, pressure: type == .leftMouseDown ? 1 : 0)!)
             }
         }
-        click(y: region.minY + 5)
+        click(y: visible.midY)
         try await Task.sleep(for: .milliseconds(60))
         XCTAssertEqual(bannerHits, 1, "translated visible content remains interactive")
         click(y: region.minY - 15)
-        click(y: region.minY + 25)
+        click(y: region.maxY - 5)
         try await Task.sleep(for: .milliseconds(60))
         XCTAssertEqual(bannerHits, 1, "clipped overflow and the resting footprint must not receive hits")
         XCTAssertEqual(backgroundHits, 2)
@@ -810,5 +823,40 @@ private struct StableLayoutProbe: View {
             BannerView(banner: MotionBanner(position: .topTrailing, duration: .infinity, animation: .linear(duration: 0.1)))
         }
         .frame(width: geometry.width, height: 40).record("stable-region")
+    }
+}
+
+private struct MovingHitBanner: BannerPresentable {
+    var onTap: () -> Void
+    static func == (lhs: Self, rhs: Self) -> Bool { true }
+    func hash(into hasher: inout Hasher) { hasher.combine(0) }
+    var bannerProperties: BannerProperties {
+        BannerProperties(frame: .zero, duration: .infinity, position: .topCenter,
+                         showAnimation: .linear(duration: 4), showFrom: .top, renderScale: 1)
+    }
+    func makeContent() -> some View { Color.red.frame(width: 80, height: 40).onTapGesture(perform: onTap).record("moving-content") }
+}
+
+private struct StableMeasuredPile: View {
+    @ObservedObject var geometry: ChangingRegion
+    @ObservedObject var manager: BannerManager<ProbeBanner>
+    var body: some View {
+        CountedLayout { Color.clear.bannerOverlay(manager) }
+            .frame(width: geometry.width, height: 400)
+    }
+}
+
+@MainActor private enum ExitAllocationClock {
+    static var mounted: ContinuousClock.Instant?
+}
+private struct ExitAllocationBanner: BannerPresentable {
+    var bannerProperties: BannerProperties {
+        BannerProperties(frame: CGSize(width: 80, height: 40), duration: 1.4,
+                         position: .topLeading, showAnimation: .linear(duration: 1),
+                         showFrom: .leading, renderScale: 1)
+    }
+    func makeContent() -> some View {
+        Color.red.frame(width: 80, height: 40).record("exit-content")
+            .onAppear { ExitAllocationClock.mounted = .now }
     }
 }

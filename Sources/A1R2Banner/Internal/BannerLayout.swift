@@ -1,6 +1,9 @@
 import SwiftUI
+#if os(iOS)
+import UIKit
+#endif
 
-/// Small, device-independent policy shared by measurement and placement.
+/// Host geometry and artwork scale shared by measurement and placement.
 enum BannerSizing {
     static func dimension(_ value: CGFloat?, fallback: CGFloat) -> CGFloat {
         guard let value, value.isFinite else { return fallback }
@@ -10,6 +13,28 @@ enum BannerSizing {
     static func scale(_ value: CGFloat?) -> CGFloat {
         guard let value, value.isFinite, value > 0 else { return 1 }
         return value
+    }
+
+    /// Preserve the original proportions of custom TV-sized artwork on iOS.
+    /// Explicit scales (including native-size GlassBanner) remain authoritative.
+    static func renderScale(_ value: CGFloat?) -> CGFloat {
+        if let value { return scale(value) }
+        #if os(iOS)
+        return UIDevice.current.userInterfaceIdiom == .pad ? 0.5 : 0.4
+        #else
+        return 1
+        #endif
+    }
+
+    /// Top corner content stays on its own side of the host midpoint, with
+    /// the same decorative inset at the outer edge and at the middle.
+    static func contentWidth(_ hostWidth: CGFloat, at position: BannerPosition) -> CGFloat {
+        let width = dimension(hostWidth, fallback: 0)
+        let inset = inset(width)
+        switch position {
+        case .topLeading, .topTrailing: return max(0, width / 2 - 2 * inset)
+        default: return max(0, width - 2 * inset)
+        }
     }
 
     static func limit(_ proposal: ProposedViewSize, maximumWidth: CGFloat) -> CGSize {
@@ -61,7 +86,8 @@ struct BannerStacksKey: LayoutValueKey {
 }
 
 /// Measured placement only. Subviews remain in enqueue order for drawing, while
-/// each bottom position accumulates its own actual content heights.
+/// each bottom position accumulates its own actual content heights. Each banner
+/// receives its own width proposal; top corners occupy independent half-hosts.
 struct BannerRegionLayout: Layout {
     var position: BannerPosition? = nil
     var spacing: CGFloat = 16
@@ -69,12 +95,11 @@ struct BannerRegionLayout: Layout {
     func sizeThatFits(proposal: ProposedViewSize, subviews: Subviews, cache: inout ()) -> CGSize {
         let idealWidth = subviews.map { $0.sizeThatFits(.unspecified).width }.max() ?? 0
         let width = BannerSizing.dimension(proposal.width, fallback: idealWidth + 40)
-        let innerWidth = max(0, width - 2 * BannerSizing.inset(width))
         var used: [BannerPosition: CGFloat] = [:]
         var height: CGFloat = 0
         for view in subviews {
             let anchor = position ?? view[BannerPositionKey.self]
-            let measured = view.sizeThatFits(ProposedViewSize(width: innerWidth, height: nil)).height
+            let measured = view.sizeThatFits(ProposedViewSize(width: BannerSizing.contentWidth(width, at: anchor), height: nil)).height
             if view[BannerStacksKey.self] && !anchor.isTopAnchored {
                 let previous = used[anchor, default: 0]
                 height = max(height, previous + measured)
@@ -93,7 +118,7 @@ struct BannerRegionLayout: Layout {
             let anchor = position ?? view[BannerPositionKey.self]
             let stacks = view[BannerStacksKey.self] && !anchor.isTopAnchored
             let consumed = stacks ? used[anchor, default: 0] : 0
-            let available = ProposedViewSize(width: region.width, height: max(0, region.height - consumed))
+            let available = ProposedViewSize(width: BannerSizing.contentWidth(bounds.width, at: anchor), height: max(0, region.height - consumed))
             let size = view.sizeThatFits(available)
             let x: CGFloat
             switch anchor {
@@ -110,57 +135,8 @@ struct BannerRegionLayout: Layout {
     private var gap: CGFloat { BannerSizing.dimension(spacing, fallback: 16) }
 }
 
-/// Drawing and interaction move together; this transform never changes the
-/// measured footprint. The historical move envelope includes 20 pt per side.
-struct BannerMotion: AnimatableModifier {
-    var progress: CGFloat
-    var edge: Edge
-    var direction: LayoutDirection
-    var offset: CGFloat
-    var reduceMotion: Bool
-    var isDrawing = true
-
-    var animatableData: AnimatablePair<CGFloat, CGFloat> {
-        get { AnimatablePair(progress, offset) }
-        set { progress = newValue.first; offset = newValue.second }
-    }
-
-    func body(content: Content) -> some View {
-        content
-            .modifier(BannerTranslation(progress: reduceMotion ? 0 : progress,
-                                        edge: edge, direction: direction, offset: offset))
-            .opacity(isDrawing ? (reduceMotion ? 1 - progress : 1) : 0)
-            .allowsHitTesting(isDrawing)
-            .anchorPreference(key: BannerHitAnchors.self, value: .bounds) {
-                isDrawing ? [BannerHitAnchor(bounds: $0, movement: BannerTranslation(
-                    progress: reduceMotion ? 0 : progress, edge: edge, direction: direction, offset: offset))] : []
-            }
-            .transaction { $0.animation = nil }
-    }
-}
-
-struct BannerTranslation: GeometryEffect {
-    var progress: CGFloat
-    var edge: Edge
-    var direction: LayoutDirection
-    var offset: CGFloat
-
-    func effectValue(size: CGSize) -> ProjectionTransform {
-        let delta = translation(size: size)
-        return ProjectionTransform(CGAffineTransform(translationX: delta.width, y: delta.height))
-    }
-
-    func translation(size: CGSize) -> CGSize {
-        let horizontal: CGFloat = edge == .leading ? -(size.width + 40) : edge == .trailing ? size.width + 40 : 0
-        let dx = horizontal * (direction == .leftToRight ? 1 : -1) * progress
-        let dy = (edge == .top ? -(size.height + 40) : edge == .bottom ? size.height + 40 : 0) * progress
-        return CGSize(width: dx, height: dy + offset)
-    }
-}
-
 struct BannerHitAnchor {
     var bounds: Anchor<CGRect>
-    var movement: BannerTranslation
 }
 struct BannerHitAnchors: PreferenceKey {
     static let defaultValue: [BannerHitAnchor] = []
@@ -183,9 +159,7 @@ struct BannerHostHits: ViewModifier {
                 GeometryReader { geometry in
                     Color.clear.preference(key: BannerHitRects.self, value: anchors.compactMap {
                         let rest = geometry[$0.bounds]
-                        let delta = $0.movement.translation(size: rest.size)
-                        let rect = rest.offsetBy(dx: delta.width, dy: delta.height)
-                            .intersection(CGRect(origin: .zero, size: geometry.size))
+                        let rect = rest.intersection(CGRect(origin: .zero, size: geometry.size))
                         return rect.isNull || rect.isEmpty ? nil : rect
                     })
                 }.allowsHitTesting(false)
@@ -200,5 +174,33 @@ private struct BannerHitShape: Shape {
     var rects: [CGRect]
     func path(in bounds: CGRect) -> Path {
         Path { path in for rect in rects { path.addRect(rect) } }
+    }
+}
+
+/// Preserve the historical native transition's padded envelope while reporting
+/// only bounded content size to the measured pile. The last placed footprint
+/// survives conditional removal until native transition retirement. The presenter
+/// then releases it. This cache never publishes geometry to state.
+struct BannerTransitionLayout: Layout {
+    var retainsExitAllocation = true
+    struct Cache { var placed = CGSize.zero }
+    func makeCache(subviews: Subviews) -> Cache { Cache() }
+    func updateCache(_ cache: inout Cache, subviews: Subviews) {}
+    func sizeThatFits(proposal: ProposedViewSize, subviews: Subviews, cache: inout Cache) -> CGSize {
+        guard let child = subviews.first else {
+            guard retainsExitAllocation else { return .zero }
+            return CGSize(width: min(cache.placed.width, BannerSizing.dimension(proposal.width, fallback: cache.placed.width)),
+                          height: min(cache.placed.height, BannerSizing.dimension(proposal.height, fallback: cache.placed.height)))
+        }
+        let size = child.sizeThatFits(padded(proposal))
+        return CGSize(width: max(0, size.width - 40), height: max(0, size.height - 40))
+    }
+    func placeSubviews(in bounds: CGRect, proposal: ProposedViewSize, subviews: Subviews, cache: inout Cache) {
+        cache.placed = bounds.size
+        subviews.first?.place(at: CGPoint(x: bounds.minX - 20, y: bounds.minY - 20),
+                              anchor: .topLeading, proposal: padded(ProposedViewSize(bounds.size)))
+    }
+    private func padded(_ proposal: ProposedViewSize) -> ProposedViewSize {
+        ProposedViewSize(width: proposal.width.map { $0 + 40 }, height: proposal.height.map { $0 + 40 })
     }
 }

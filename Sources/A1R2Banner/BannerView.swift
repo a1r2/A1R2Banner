@@ -14,17 +14,19 @@ import SwiftUI
 /// `banner.bannerProperties.position`.
 ///
 /// The host defines the usable region. Content is measured inside it, with a
-/// bounded preferred width; no device or screen dimensions participate in layout.
+/// bounded preferred width. Top corners each use half the local host width.
+/// Default art scale preserves the original iPhone/iPad proportions.
 /// Safe-area policy belongs to the host. Honors Reduce Motion and VoiceOver.
 public struct BannerView<Banner: BannerPresentable>: View {
     let banner: Banner
     /// Effective visible duration. `nil` uses `bannerProperties.duration`. The
     /// queue passes the per-enqueue override so the exit animation and the model
-    /// removal share one clock.
+    /// removal use the same configured duration (their clocks start separately).
     var duration: TimeInterval?
-    /// Signed vertical translation, multiplied by an explicit renderScale.
+    /// Signed vertical translation, multiplied by the effective renderScale.
     /// Manager overlays accumulate actual measured content heights.
     var stackOffset: CGFloat
+    var onMeasure: ((CGSize) -> Void)?
 
     public init(banner: Banner, duration: TimeInterval? = nil, stackOffset: CGFloat = 0) {
         self.banner = banner
@@ -41,7 +43,7 @@ public struct BannerView<Banner: BannerPresentable>: View {
 
     public var body: some View {
         BannerRegionLayout(position: banner.bannerProperties.position) {
-            BannerPresentation(banner: banner, duration: duration, stackOffset: stackOffset)
+            BannerPresentation(banner: banner, duration: duration, stackOffset: stackOffset, onMeasure: onMeasure)
         }
         .clipped()
         .modifier(BannerHostHits())
@@ -54,27 +56,37 @@ struct BannerPresentation<Banner: BannerPresentable>: View {
     let banner: Banner
     var duration: TimeInterval?
     var stackOffset: CGFloat = 0
+    var onMeasure: ((CGSize) -> Void)? = nil
 
-    @Environment(\.layoutDirection) private var direction
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
     @State private var showBannerView = false
-    @State private var isDrawing = false
     @State private var didStart = false
+    @State private var exitCompleted = false
     @State private var dismissTask: Task<Void, Never>?
 
     private var props: BannerProperties { banner.bannerProperties }
     private var effectiveDuration: TimeInterval { duration ?? props.duration }
 
     var body: some View {
-        BannerContentLayout(maximumWidth: props.maximumWidth, scale: scale) {
-            banner.makeContent().scaleEffect(scale, anchor: .topLeading)
+        BannerTransitionLayout(retainsExitAllocation: !exitCompleted) {
+            if showBannerView {
+                BannerContentLayout(maximumWidth: props.maximumWidth, scale: scale) {
+                    banner.makeContent().scaleEffect(scale, anchor: .topLeading)
+                }
+                .clipped()
+                .contentShape(Rectangle())
+                .onGeometryChange(for: CGSize.self) { $0.size } action: { size in
+                    onMeasure?(size)
+                }
+                .anchorPreference(key: BannerHitAnchors.self, value: .bounds) {
+                    [BannerHitAnchor(bounds: $0)]
+                }
+                .padding(20)
+                .transition(reduceMotion ? .opacity : .move(edge: props.showFrom))
+                .accessibilityLabelIfPresent(props.accessibilityLabel)
+            }
         }
-        .clipped()
-        .contentShape(Rectangle())
-        .modifier(BannerMotion(progress: showBannerView ? 0 : 1,
-            edge: props.showFrom, direction: direction,
-            offset: stackOffset * scale, reduceMotion: reduceMotion, isDrawing: isDrawing))
-        .accessibilityLabelIfPresent(props.accessibilityLabel)
+        .offset(y: stackOffset * scale)
         .onAppear {
             guard !didStart else { return }
             didStart = true
@@ -86,11 +98,10 @@ struct BannerPresentation<Banner: BannerPresentable>: View {
         }
     }
 
-    private var scale: CGFloat { BannerSizing.scale(props.renderScale) }
+    private var scale: CGFloat { BannerSizing.renderScale(props.renderScale) }
 
     private func showBanner() {
         let animation = reduceMotion ? nil : props.showAnimation
-        isDrawing = true
         withAnimation(animation) {
             showBannerView = true
         }
@@ -109,7 +120,11 @@ struct BannerPresentation<Banner: BannerPresentable>: View {
             withAnimation(animationType, completionCriteria: .removed) {
                 showBannerView = false
             } completion: {
-                isDrawing = false
+                // Retirement, not measured geometry, releases the empty layout.
+                // .removed includes spring overshoot and native transition lifetime.
+                withTransaction(Transaction(animation: nil)) {
+                    exitCompleted = true
+                }
             }
         }
     }

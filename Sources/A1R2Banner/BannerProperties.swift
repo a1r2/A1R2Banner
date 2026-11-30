@@ -12,7 +12,7 @@ import SwiftUI
 
 /// Styling for a single banner. The host builds one of these per banner value.
 ///
-/// The SDK consumes timing, positioning, maximumWidth and explicit renderScale.
+/// The SDK consumes timing, positioning, maximumWidth and effective renderScale.
 /// Other styling fields are hints owned by custom content. Built-in glass content
 /// honors its own semantic foreground color, defaulting to white.
 public struct BannerProperties {
@@ -37,8 +37,8 @@ public struct BannerProperties {
     /// Text announced to VoiceOver when the banner appears (and used as its
     /// accessibility label). `nil` = no announcement.
     public var accessibilityLabel: String?
-    /// Optional explicit art scale. `nil` means native size on every platform.
-    /// Behavioral change: `nil` formerly selected 0.4 on iPhone / 0.5 on iPad.
+    /// Optional explicit art scale. `nil` preserves the original proportions:
+    /// 0.4 on iPhone, 0.5 on iPad, and 1 on other platforms.
     /// Measurement accounts for this transform. Prefer native, wrapping content;
     /// explicit scaling also scales text and is intended for legacy artwork.
     /// Positive finite values are honored; other values fall back to 1.

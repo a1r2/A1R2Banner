@@ -25,13 +25,13 @@ in with a single line.
 https://github.com/a1r2/A1R2Banner.git
 ```
 
-Choose **Up to Next Minor Version**, starting at **0.1.0**.
+Choose **Up to Next Minor Version**, starting at **0.1.2**.
 
 ### Package.swift
 
 ```swift
 dependencies: [
-    .package(url: "https://github.com/a1r2/A1R2Banner.git", .upToNextMinor(from: "0.1.0")),
+    .package(url: "https://github.com/a1r2/A1R2Banner.git", .upToNextMinor(from: "0.1.2")),
 ],
 targets: [
     .target(
@@ -42,11 +42,24 @@ targets: [
 ]
 ```
 
-The recommended integration is the versioned **0.1.0** release, allowing compatible
+The recommended integration is the versioned **0.1.2** release, allowing compatible
 0.1.x updates. The SDK remains pre-1.0; review migration notes before moving to a
-new minor version. For an exact pin, use `.package(url: ..., exact: "0.1.0")`.
+new minor version. For an exact pin, use `.package(url: ..., exact: "0.1.2")`.
 Consumers intentionally tracking development can use `branch: "main"`, or
 `revision: "<commit-sha>"` for a particular development snapshot.
+
+### 0.1.2 — top-corner sizing, original proportions and native motion
+
+- Top-leading and top-trailing each stay within their half of the local host,
+  with decorative margins and independent vertical anchors.
+- Default custom-art proportions are restored: `renderScale: nil` uses 0.4 on
+  iPhone (including the tested Duo runtime), 0.5 on iPad and 1 elsewhere.
+  Explicit positive scales prevail; `GlassBanner` retains its explicit scale of 1.
+- Native slide transitions and measured-height pile offsets preserve caller
+  animation curves and retain exit allocation until transition retirement.
+- SDK tests passed on macOS, iPhone, iPad and Duo; Duo coverage includes resizing
+  the same mounted host, direct/queued corners and both layout directions.
+  Physical-device playback and physical fold/unfold testing remain unverified.
 
 ### 0.1.0 — first versioned release
 
@@ -57,10 +70,9 @@ Consumers intentionally tracking development can use `branch: "main"`, or
 - Measured stacking, clipping and interaction boundaries adapt to the host region.
 - Adaptive layout verified in iPhone, iPad and tvOS simulators, plus macOS hosting.
 
-**Behavior change:** `renderScale: nil` now means native/adaptive scale 1 everywhere;
-automatic iPhone 0.4 / iPad 0.5 scaling is removed. Explicit positive finite scales
-remain available for intentional artwork scaling. Existing initializer signatures
-remain source-compatible. See [migration guidance](#migrating-from-device-scaling).
+Version 0.1.2 restores original default artwork proportions: `renderScale: nil`
+uses 0.4 on iPhone, 0.5 on iPad and 1 elsewhere. Explicit scales remain authoritative;
+`GlassBanner` explicitly uses 1. See [scaling guidance](#migrating-from-device-scaling).
 
 The host owns safe-area placement and supplies the usable region. Supported
 platforms remain iOS 26, tvOS 26 and macOS 26. Arbitrary and future/foldable host
@@ -153,8 +165,8 @@ Banners at different positions are always independent.
 **The host defines the available region. The banner adapts to that region.**
 Attach `.bannerOverlay(manager)` to the container where banners may exist. The
 SDK uses its local SwiftUI proposal, intrinsic content sizes and semantic
-leading/trailing alignment. It never consults device identity, screen resolution,
-orientation names or global screen bounds.
+leading/trailing alignment. Width limits use the local host, without global screen
+bounds or orientation checks. Default custom-art scaling preserves the original iOS idiom policy.
 
 - `BannerPosition` chooses one of six anchors **inside the host region**.
 - `BannerProperties.maximumWidth` is a preferred upper bound, default **560 pt**.
@@ -162,7 +174,10 @@ orientation names or global screen bounds.
   banner types can override this independently of platform.
   The cap is a notification readability/design preference, not a device preset:
   it limits line length on very wide hosts while preserving intrinsic short content.
-- Native layout is the default. Text wraps/truncates normally. Bottom stacks use
+- Top-leading and top-trailing each stay within their half of the host, including
+  decorative margins. They anchor independently at the top; taller content never
+  reserves a row for the opposite corner. Center and bottom anchors retain full-host width.
+- Text wraps/truncates within the scaled content proposal. Bottom stacks use
   measured heights, including changes due to wrapping or Dynamic Type.
 - A local decorative inset is at most 20 pt per edge and decreases in very small
   regions. It does not replace the host's safe margins or reserved control areas.
@@ -176,23 +191,20 @@ orientation names or global screen bounds.
 
 ### Migrating from device scaling
 
-Previously, `renderScale: nil` meant 0.4 on iPhone, 0.5 on iPad and 1 elsewhere.
-This was documented public behavior. It now means **1 everywhere**. The old
-`scaleEffect` changed rendering while leaving the negotiated layout footprint
-unchanged. Existing calls compile, but banners relying on implicit downscaling
-will change size. Rewrite those views to use native fonts and flexible layout.
-The 560-point default cap also applies on tvOS; legacy artwork that intentionally
-needs more room can choose a different `maximumWidth` in its banner properties.
+`renderScale: nil` preserves the original 0.4 scale on iPhone, 0.5 on iPad
+and 1 elsewhere. The native-size default introduced in 0.1.x made legacy custom
+artwork 2.5 times larger on iPhone and twice as large on iPad; version 0.1.2
+restores those original proportions. `GlassBanner` keeps its explicit
+scale of 1. Custom content designed in native points can also choose 1 explicitly.
 
-Explicit `renderScale` remains supported on every platform for legacy artwork.
-Both its measurement proposal and reported footprint now account for that scale;
-it never selects a scale based on device identity. Positive finite scales are
-honored without an arbitrary range cutoff; other values fall back to 1. Invalid/nonfinite
+Both the measurement proposal and the reported footprint account for the effective
+scale, so measured stacking uses the visible size. Explicit positive finite scales
+are honored; invalid explicit scales fall back to 1. Invalid/nonfinite
 width limits fall back to 560; negative limits become zero. `frame` remains a
 custom-content hint, and the manager retains internal legacy offset estimates,
 but rendered stacks do not use those estimates. A direct `BannerView`'s
 `stackOffset` is a signed vertical presentation translation, multiplied by the
-effective explicit scale; it does not change the measured stack allocation.
+effective scale; it does not change the measured stack allocation.
 
 ### Foreground ownership
 
@@ -293,11 +305,13 @@ owns its show/dismiss cycle and honors a per-enqueue duration override. Layout
 reads the manager's gap and measures content; queue offset estimates are retained
 internally but no longer determine rendered placement.
 
-Sizing uses SwiftUI `Layout`, with no global-screen lookup, orientation lookup or
-physical-device sizing branch. A background `GeometryReader` resolves moving hit
-bounds only; its values never control sizing or placement. The original iOS-only `UIDevice` idiom check has
-been removed. Remaining platform conditionals preserve only the deprecated iOS
-placement initializer and iOS haptic feedback in glass content. The package
+Sizing uses SwiftUI `Layout`, with no global-screen or orientation lookup.
+Default artwork scale retains the historical iPhone/iPad distinction. Background
+geometry reads report bounded content dimensions and moving hit bounds. Measured heights feed native pile offsets; they never feed content
+proposals, padding, or host dimensions. The iOS idiom check selects only the
+default artwork scale;
+width allocation always follows the supplied host. Other platform conditionals preserve
+the deprecated iOS placement initializer and iOS haptic feedback in glass content. The package
 manifest remains iOS 26 / tvOS 26 / macOS 26, Swift tools 6.2, Swift 5 language mode.
 Starter declares iOS/tvOS 26. No new platform support is claimed by omission of a
 platform declaration.
@@ -305,7 +319,7 @@ platform declaration.
 Glass content uses semantic text fonts (including the symbol), leading-aligned
 multiline text, local padding and its capsule glass/background/sheen. The old
 unrestricted horizontal `fixedSize` and fixed 18-point / 30-point symbol metrics
-are gone. The only remaining explicit content scale is opt-in legacy artwork;
+are gone. Content scale follows the custom-art default or an explicit override;
 icon/reveal scale transitions remain visual animations. Slide/opacity transitions,
 Reduce Motion branches, iOS haptics and accessibility announcements are retained.
 A provided accessibility label continues to replace descendant accessibility
@@ -317,7 +331,14 @@ interactive visual effect. The host owns tvOS safe/overscan margins; unlike the
 old renderer, the SDK does not escape that region. Full physical remote, pointer,
 VoiceOver and Reduce Motion preference testing still require interactive testing.
 
+Top-leading and top-trailing banners each receive half of the host width minus
+decorative margins, further bounded by `maximumWidth`. Other positions receive the
+full inset host proposal. Height changes never create shared rows across anchors.
+
 ## Tests
+
+The native-transition investigation and dated validation are documented in
+[presentation lifecycle evidence](docs/PRESENTATION-LIFECYCLE.md).
 
 Version 0.1.1 restores slide visibility, padded travel, signed
 direct offsets, cross-anchor draw order, and exit-space retention while preserving
