@@ -136,3 +136,85 @@ extension PresentationSemanticsTests {
         manager.clear()
     }
 }
+
+private struct LongURLCornerBanner: BannerPresentable {
+    var position: BannerPosition
+    var edge: Edge = .top
+    var animated = false
+    var scale: CGFloat? = nil
+    var resistsProposal = false
+    var bannerProperties: BannerProperties {
+        BannerProperties(frame: .zero, duration: animated ? 1.2 : .infinity,
+                         position: position, showAnimation: animated ? .linear(duration: 0.6) : nil,
+                         showFrom: edge, renderScale: scale)
+    }
+    func makeContent() -> some View {
+        VStack(alignment: .leading) {
+            Text("Group: Example group")
+            Text("Title: Example channel")
+            Text("URL: https://example.invalid/" + String(repeating: "longunbrokenpath", count: 50) + "/stream.m3u8")
+                .fixedSize(horizontal: resistsProposal, vertical: false)
+        }
+        .font(.system(size: 26)).lineLimit(1).truncationMode(.middle)
+        .padding(16).foregroundStyle(.white)
+        .frame(maxWidth: .infinity, alignment: .leading)
+        .background(Color.red)
+    }
+}
+
+extension PresentationSemanticsTests {
+    func testLongURLCornersStayWithinTheirHalfAtRest() async throws {
+        for width: CGFloat in [240, 360, 800] {
+            for scale: CGFloat? in [nil, 1] {
+                for resists in [false, true] {
+                    for rtl in [false, true] {
+                        for position: BannerPosition in [.topLeading, .topTrailing] {
+                            host(BannerView(banner: LongURLCornerBanner(position: position, scale: scale,
+                                                                       resistsProposal: resists))
+                                .environment(\.layoutDirection, rtl ? .rightToLeft : .leftToRight), width: width)
+                            try await Task.sleep(for: .milliseconds(100))
+                            let pixels = try XCTUnwrap(capture("url-rest-\(width)-\(position)-\(rtl)-\(resists)-\(scale ?? -1)"))
+                            let left = (position == .topLeading) != rtl
+                            if left { XCTAssertLessThanOrEqual(pixels.maxX, width / 2) }
+                            else { XCTAssertGreaterThanOrEqual(pixels.minX, width / 2) }
+                        }
+                    }
+                }
+            }
+        }
+    }
+
+    func testLongURLCornersNeverCrossMidpointDuringInwardTransitions() async throws {
+        let width: CGFloat = 360
+        for rtl in [false, true] {
+            for position: BannerPosition in [.topLeading, .topTrailing] {
+                for queued in [false, true] {
+                    let left = (position == .topLeading) != rtl
+                    // Deliberately travel through the midpoint in both directions.
+                    // The permanent host boundary must constrain native drawing.
+                    let banner = LongURLCornerBanner(position: position,
+                        edge: position == .topLeading ? .trailing : .leading,
+                        animated: true, scale: 1, resistsProposal: true)
+                    let manager = BannerManager<LongURLCornerBanner>()
+                    manager.enqueue(banner)
+                    host(Group {
+                        if queued { Color.clear.bannerOverlay(manager) }
+                        else { BannerView(banner: banner) }
+                    }.environment(\.layoutDirection, rtl ? .rightToLeft : .leftToRight), width: width)
+                    let start = ContinuousClock.now
+                    var visibleSamples = 0
+                    for time in [0.15, 0.4, 0.8, 1.4, 1.65] {
+                        try await Task.sleep(until: start.advanced(by: .seconds(time)), clock: .continuous)
+                        if let pixels = try capture("url-motion-\(position)-\(rtl)-\(queued)-\(time)") {
+                            visibleSamples += 1
+                            if left { XCTAssertLessThanOrEqual(pixels.maxX, width / 2) }
+                            else { XCTAssertGreaterThanOrEqual(pixels.minX, width / 2) }
+                        }
+                    }
+                    XCTAssertGreaterThanOrEqual(visibleSamples, 2, "must inspect visible content, not only empty frames")
+                    manager.clear()
+                }
+            }
+        }
+    }
+}

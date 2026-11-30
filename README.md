@@ -25,13 +25,13 @@ in with a single line.
 https://github.com/a1r2/A1R2Banner.git
 ```
 
-Choose **Up to Next Minor Version**, starting at **0.1.2**.
+Choose **Up to Next Minor Version**, starting at **0.1.3**.
 
 ### Package.swift
 
 ```swift
 dependencies: [
-    .package(url: "https://github.com/a1r2/A1R2Banner.git", .upToNextMinor(from: "0.1.2")),
+    .package(url: "https://github.com/a1r2/A1R2Banner.git", .upToNextMinor(from: "0.1.3")),
 ],
 targets: [
     .target(
@@ -42,11 +42,22 @@ targets: [
 ]
 ```
 
-The recommended integration is the versioned **0.1.2** release, allowing compatible
+The recommended integration is the versioned **0.1.3** release, allowing compatible
 0.1.x updates. The SDK remains pre-1.0; review migration notes before moving to a
-new minor version. For an exact pin, use `.package(url: ..., exact: "0.1.2")`.
+new minor version. For an exact pin, use `.package(url: ..., exact: "0.1.3")`.
 Consumers intentionally tracking development can use `branch: "main"`, or
 `revision: "<commit-sha>"` for a particular development snapshot.
+
+### 0.1.3 — strict midpoint boundary
+
+Top corners now have a permanent half-host drawing and interaction clip, in
+addition to their existing half-width measurement proposal. This also constrains
+inward native transitions and spring overshoot at the midpoint. Scale defaults
+and explicit scale overrides are unchanged from 0.1.2.
+
+The SDK contract applies to content rendered through `BannerView` or
+`.bannerOverlay(manager)`. Rendering a custom view directly, using only its
+`BannerProperties` styling, bypasses SDK measurement and clipping.
 
 ### 0.1.2 — top-corner sizing, original proportions and native motion
 

@@ -27,6 +27,7 @@ public struct BannerView<Banner: BannerPresentable>: View {
     /// Manager overlays accumulate actual measured content heights.
     var stackOffset: CGFloat
     var onMeasure: ((CGSize) -> Void)?
+    @Environment(\.layoutDirection) private var direction
 
     public init(banner: Banner, duration: TimeInterval? = nil, stackOffset: CGFloat = 0) {
         self.banner = banner
@@ -45,8 +46,8 @@ public struct BannerView<Banner: BannerPresentable>: View {
         BannerRegionLayout(position: banner.bannerProperties.position) {
             BannerPresentation(banner: banner, duration: duration, stackOffset: stackOffset, onMeasure: onMeasure)
         }
-        .clipped()
-        .modifier(BannerHostHits())
+        .clipShape(BannerHostBoundary(position: banner.bannerProperties.position, direction: direction))
+        .modifier(BannerHostHits(position: banner.bannerProperties.position))
     }
 }
 

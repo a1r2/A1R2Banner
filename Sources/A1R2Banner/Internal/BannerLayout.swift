@@ -37,6 +37,21 @@ enum BannerSizing {
         }
     }
 
+    /// A permanent drawing/interaction boundary, independent of content size
+    /// and native transition transforms. Only top corners own a half-host.
+    static func drawingBounds(_ bounds: CGRect, at position: BannerPosition,
+                              direction: LayoutDirection) -> CGRect {
+        let leading: Bool
+        switch position {
+        case .topLeading: leading = true
+        case .topTrailing: leading = false
+        default: return bounds
+        }
+        let left = leading == (direction == .leftToRight)
+        return CGRect(x: left ? bounds.minX : bounds.midX, y: bounds.minY,
+                      width: bounds.width / 2, height: bounds.height)
+    }
+
     static func limit(_ proposal: ProposedViewSize, maximumWidth: CGFloat) -> CGSize {
         let maximum = dimension(maximumWidth, fallback: 560)
         return CGSize(width: min(dimension(proposal.width, fallback: maximum), maximum),
@@ -152,6 +167,8 @@ private struct BannerHitRects: PreferenceKey {
 /// Resolves moving content anchors inside the host. Geometry is read only for
 /// interaction: these rectangles never participate in measurement or placement.
 struct BannerHostHits: ViewModifier {
+    var position: BannerPosition = .topCenter
+    @Environment(\.layoutDirection) private var direction
     @State private var rects: [CGRect] = []
     func body(content: Content) -> some View {
         content
@@ -159,7 +176,9 @@ struct BannerHostHits: ViewModifier {
                 GeometryReader { geometry in
                     Color.clear.preference(key: BannerHitRects.self, value: anchors.compactMap {
                         let rest = geometry[$0.bounds]
-                        let rect = rest.intersection(CGRect(origin: .zero, size: geometry.size))
+                        let boundary = BannerSizing.drawingBounds(CGRect(origin: .zero, size: geometry.size),
+                                                                 at: position, direction: direction)
+                        let rect = rest.intersection(boundary)
                         return rect.isNull || rect.isEmpty ? nil : rect
                     })
                 }.allowsHitTesting(false)
@@ -170,7 +189,20 @@ struct BannerHostHits: ViewModifier {
     }
 }
 
+/// Clip after native presentation so oversized descendants, transition travel
+/// and spring overshoot cannot draw into the opposite top corner's half.
+struct BannerHostBoundary: Shape {
+    // Bounds already resolve semantic leading/trailing into physical coordinates.
+    nonisolated var layoutDirectionBehavior: LayoutDirectionBehavior { .fixed }
+    var position: BannerPosition
+    var direction: LayoutDirection
+    func path(in bounds: CGRect) -> Path {
+        Path { $0.addRect(BannerSizing.drawingBounds(bounds, at: position, direction: direction)) }
+    }
+}
+
 private struct BannerHitShape: Shape {
+    nonisolated var layoutDirectionBehavior: LayoutDirectionBehavior { .fixed }
     var rects: [CGRect]
     func path(in bounds: CGRect) -> Path {
         Path { path in for rect in rects { path.addRect(rect) } }

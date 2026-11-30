@@ -358,3 +358,49 @@ not a physical fold/unfold interaction. The unused temporary Duo simulator was
 removed; the existing simulator was preserved. All experimental changes to the
 iptvFaves source and project context were reversed, preserving pre-existing
 working-tree changes. Final work is confined to the SDK repository.
+
+
+## 0.1.3: strict midpoint drawing boundary
+
+0.1.2 limits the measured resting footprint of each top corner, but its outer
+clip is the full host. A native transition from the opposite edge can therefore
+travel across the midpoint. A public-API fixture with a long unbroken synthetic
+URL reproduces this: the 0.1.2 production sources record 32 failed midpoint
+assertions in the inward-transition test, while the resting long-URL test passes.
+This establishes an SDK transition gap, not the cause of all app URL overflow.
+
+The correction applies a permanent half-host clip after native presentation for
+top-leading/top-trailing and intersects interaction anchors with the same region.
+Other positions retain the full-host clip. The drawing and hit shapes use fixed
+layout-direction behavior because their paths already resolve physical RTL/LTR
+coordinates; automatic shape mirroring would otherwise flip them twice.
+Reference: [Apple Shape layout-direction behavior](https://developer.apple.com/documentation/swiftui/shape/layoutdirectionbehavior).
+
+Original scale defaults, content width proposals, caller animation curves, timers,
+measured stacking, native offsets and public API remain unchanged. The new resting
+fixture covers ordinary and fixed-size long URLs, nil/explicit scale, widths
+240/360/800 and both directions. The animation fixture covers both top corners,
+both directions, direct/queued mounting and insertion/removal, requiring actual
+visible samples. A macOS click fixture verifies visible top-corner content receives
+clicks and the opposite half passes them through in both directions.
+
+Read-only local app inspection still finds PlayerChrome directly mounting raw
+M3uItemDetailsView outside BannerView. That path cannot receive SDK constraints.
+No application file is modified by this correction; an app-rendered raw details
+view remains a separate integration limitation. Merely updating a package cannot
+change the layout of a view that bypasses its presenter.
+
+Baseline log: /private/tmp/a1r2-midpoint-before.log. Final focused macOS log:
+/private/tmp/a1r2-midpoint-final-targeted.log (two tests, zero failures).
+Final verification used the unchanged correction sources:
+- Complete macOS suite: 90 tests, zero failures, one existing glass-capture skip.
+- Duo, iPhone and iPad: three selected tests each, zero failures (long URL at
+  rest, midpoint containment during native motion, default/explicit proportions).
+- Diff whitespace check passed. No app source or package resolution changed.
+
+Full macOS evidence: /private/tmp/a1r2-midpoint-full.log. Platform evidence:
+/private/tmp/a1r2-midpoint-duo.log, /private/tmp/a1r2-midpoint-iphone.log,
+/private/tmp/a1r2-midpoint-ipad.log and
+/private/tmp/a1r2-midpoint-platform-results.json.
+The correction is tagged as SDK 0.1.3 for the existing update-and-test workflow.
+These SDK results do not claim that raw app-rendered details inherit its limits.

@@ -506,6 +506,37 @@ final class HostedLayoutTests: XCTestCase {
     }
 
     #if os(macOS)
+    func testTopCornerHitRegionsUseTheirPhysicalHalfInBothDirections() async throws {
+        for rtl in [false, true] {
+            for position: BannerPosition in [.topLeading, .topTrailing] {
+                var backgroundHits = 0
+                TapObservation.hits = 0
+                await host(Color.green.onTapGesture { backgroundHits += 1 }.overlay {
+                    BannerView(banner: CornerTapBanner(position: position))
+                }.environment(\.layoutDirection, rtl ? .rightToLeft : .leftToRight),
+                           size: CGSize(width: 360, height: 300))
+                let window = try XCTUnwrap(window)
+                func click(x: CGFloat) {
+                    for type: NSEvent.EventType in [.leftMouseDown, .leftMouseUp] {
+                        window.sendEvent(NSEvent.mouseEvent(with: type,
+                            location: CGPoint(x: x, y: 260), modifierFlags: [],
+                            timestamp: ProcessInfo.processInfo.systemUptime, windowNumber: window.windowNumber,
+                            context: nil, eventNumber: 1, clickCount: 1,
+                            pressure: type == .leftMouseDown ? 1 : 0)!)
+                    }
+                }
+                let left = (position == .topLeading) != rtl
+                click(x: left ? 60 : 300)
+                try await Task.sleep(for: .milliseconds(60))
+                XCTAssertEqual(TapObservation.hits, 1, "visible content must remain interactive")
+                click(x: left ? 300 : 60)
+                try await Task.sleep(for: .milliseconds(60))
+                XCTAssertEqual(TapObservation.hits, 1, "opposite half must pass through")
+                XCTAssertEqual(backgroundHits, 1)
+            }
+        }
+    }
+
     func testMovingHitFootprintIsClippedOnlyByHost() async throws {
         var bannerHits = 0
         var backgroundHits = 0
@@ -860,3 +891,17 @@ private struct ExitAllocationBanner: BannerPresentable {
             .onAppear { ExitAllocationClock.mounted = .now }
     }
 }
+
+#if os(macOS)
+private struct CornerTapBanner: BannerPresentable {
+    var position: BannerPosition
+    var bannerProperties: BannerProperties {
+        BannerProperties(frame: .zero, duration: .infinity, position: position,
+                         showAnimation: nil, renderScale: 1)
+    }
+    func makeContent() -> some View {
+        Color.red.frame(width: 80, height: 40).onTapGesture { TapObservation.hits += 1 }
+    }
+}
+
+#endif
