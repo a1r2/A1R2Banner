@@ -25,13 +25,13 @@ in with a single line.
 https://github.com/a1r2/A1R2Banner.git
 ```
 
-Choose **Up to Next Minor Version**, starting at **0.1.3**.
+Choose **Up to Next Minor Version**, starting at **0.1.4**.
 
 ### Package.swift
 
 ```swift
 dependencies: [
-    .package(url: "https://github.com/a1r2/A1R2Banner.git", .upToNextMinor(from: "0.1.3")),
+    .package(url: "https://github.com/a1r2/A1R2Banner.git", .upToNextMinor(from: "0.1.4")),
 ],
 targets: [
     .target(
@@ -42,11 +42,24 @@ targets: [
 ]
 ```
 
-The recommended integration is the versioned **0.1.3** release, allowing compatible
+The recommended integration is the versioned **0.1.4** release, allowing compatible
 0.1.x updates. The SDK remains pre-1.0; review migration notes before moving to a
-new minor version. For an exact pin, use `.package(url: ..., exact: "0.1.3")`.
+new minor version. For an exact pin, use `.package(url: ..., exact: "0.1.4")`.
 Consumers intentionally tracking development can use `branch: "main"`, or
 `revision: "<commit-sha>"` for a particular development snapshot.
+
+### 0.1.4 — width and height quadrants
+
+- Every position is measured, drawn and interactive inside its assigned quarter
+  of the host, including native animation and oversized content.
+- The only exception is `.bottomTrailing` with `stacks: true`: its pile may grow
+  upward through the height midpoint, while retaining its half-width boundary.
+- `.topCenter` and `.bottomCenter` are now centered within the **semantic leading
+  half**, as selected for this contract. They no longer straddle the host midpoint.
+- Original artwork proportions and explicit scale overrides are unchanged.
+- Hit regions observe resolved geometry directly, keeping moving content and
+  empty stack gaps interactive/pass-through correctly without an extra rectangle
+  preference update cycle.
 
 ### 0.1.3 — strict midpoint boundary
 
@@ -163,11 +176,11 @@ below.
 
 | Situation | Behavior |
 |---|---|
-| Default (`stacks: false`) | **Singleton** — a new banner replaces whatever is at its position. Nothing overlaps or runs off-screen. |
+| Default (`stacks: false`) | **Singleton** — a new banner replaces whatever is at its position, inside its assigned quadrant. |
 | **Top** anchors (`.topLeading` / `.topTrailing` / `.topCenter`) | **Never pile**, even with `stacks: true` — a top pile would climb into the status bar / Island. Always singleton. |
-| **Bottom** anchors + `stacks: true` | Pile upward inside the host region; spacing uses actual measured heights plus `BannerManager(stackGap:)`. A region too short for the whole pile clips the excess. |
+| **Bottom** anchors + `stacks: true` | Pile upward using measured heights plus `BannerManager(stackGap:)`. Only `.bottomTrailing` can grow beyond the height midpoint; other piles remain clipped to their quadrant. All piles retain half-host width. |
 
-Banners at different positions are always independent.
+Banners at different positions are independent. Positions sharing a quadrant can overlap; they never reserve rows for one another.
 
 ---
 
@@ -185,9 +198,13 @@ bounds or orientation checks. Default custom-art scaling preserves the original 
   banner types can override this independently of platform.
   The cap is a notification readability/design preference, not a device preset:
   it limits line length on very wide hosts while preserving intrinsic short content.
-- Top-leading and top-trailing each stay within their half of the host, including
-  decorative margins. They anchor independently at the top; taller content never
-  reserves a row for the opposite corner. Center and bottom anchors retain full-host width.
+- Every position stays inside its half-width and half-height quadrant, including
+  drawing, animation and interaction. Top positions use the upper half and bottom
+  positions the lower half. Leading/trailing choose the horizontal side; center
+  positions are centered within the leading half. Decorative margins are preserved.
+- Only the bottom-trailing pile (`stacks: true`) can use the full height while
+  retaining half width. A bottom-trailing singleton stays in the lower quadrant.
+  Other piles clip at their quadrant boundary instead of crossing the midpoint.
 - Text wraps/truncates within the scaled content proposal. Bottom stacks use
   measured heights, including changes due to wrapping or Dynamic Type.
 - A local decorative inset is at most 20 pt per edge and decreases in very small
@@ -246,7 +263,9 @@ For iptvFaves, update the package revision after publication, provide a bounded
 player-overlay container avoiding Close/Debug controls, and replace fixed-width
 custom banner frames with flexible content. Remove per-device scale calculation;
 use `maximumWidth` only for an intentional design preference. No iptvFaves code
-is changed in this repository.
+is changed by updating the package alone. Custom content must be rendered through
+`BannerView` or `.bannerOverlay` to receive these limits; applying only styling
+from `BannerProperties` to a raw custom view bypasses the SDK presenter.
 
 The same contract covers split views, resized windows and a foldable host's
 usable rectangle without hinge or device checks. It is portable to spatial
@@ -342,9 +361,11 @@ interactive visual effect. The host owns tvOS safe/overscan margins; unlike the
 old renderer, the SDK does not escape that region. Full physical remote, pointer,
 VoiceOver and Reduce Motion preference testing still require interactive testing.
 
-Top-leading and top-trailing banners each receive half of the host width minus
-decorative margins, further bounded by `maximumWidth`. Other positions receive the
-full inset host proposal. Height changes never create shared rows across anchors.
+Every banner receives half the host width and half its height minus decorative
+margins, further bounded by `maximumWidth`. Bottom-trailing piles alone receive
+full host height. Height changes never create shared rows across anchors.
+The same bounds clip drawing and interaction; raw views rendered outside
+`BannerView`/`.bannerOverlay` do not receive these SDK constraints.
 
 ## Tests
 

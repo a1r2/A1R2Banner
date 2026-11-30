@@ -1,5 +1,11 @@
 # Presentation compatibility: 0.1.1
 
+This document records the historical 0.1.1 contract. The current 0.1.4 geometry
+contract is described in [README](../README.md#host-constrained-layout) and the
+[quadrant investigation](PRESENTATION-LIFECYCLE.md): all positions occupy a
+quadrant, centers use the leading half, and bottom-trailing piles alone may grow
+above the height midpoint while retaining half width.
+
 The contract is 0.1.0 adaptive measurement plus the observable presentation
 semantics of `d6807c26b335537fb2306f0d8114bbafcfad3aae`. Published 0.1.0 is
 `29d68a5c40b424af0001537ed215c284c76ceecb`. This correction adds no public API,
@@ -101,6 +107,11 @@ without a new geometry change. This checks the actual SwiftUI graph, not a copie
 measurement formula.
 
 ## Test classification and reproduction
+
+Run this historical comparison from a checkout of tag `0.1.3`. The current
+`0.1.4` fixtures intentionally assert different center placement and quadrant
+limits; use the current SDK suite and `QuadrantBoundaryTests.swift` for that
+contract.
 
 ```sh
 output_dir="$(mktemp -d)"

@@ -1,5 +1,11 @@
 # Native presentation lifecycle investigation
 
+**Current contract: 0.1.4 quadrants.** All positions are bounded by both host
+midpoints. Center positions use the leading half; only bottom-trailing piles
+may use full height, retaining half width. See the final 0.1.4 section below.
+Earlier sections retain revision-specific historical evidence and are not the
+current geometry contract.
+
 Version 0.1.2 update (2026-11-30): top-leading and top-trailing now each use
 an independent half-host width with decorative margins. Nil artwork scale again
 uses the original iPhone 0.4 / iPad 0.5 defaults (1 elsewhere); explicit scales
@@ -404,3 +410,67 @@ Full macOS evidence: /private/tmp/a1r2-midpoint-full.log. Platform evidence:
 /private/tmp/a1r2-midpoint-platform-results.json.
 The correction is tagged as SDK 0.1.3 for the existing update-and-test workflow.
 These SDK results do not claim that raw app-rendered details inherit its limits.
+
+
+## 0.1.4: final quadrant contract
+
+The owner clarified that width AND height midpoints bound every banner, with
+one exception: bottom-trailing piles may grow upward while retaining their
+horizontal half. Single bottom-trailing banners remain in the lower quadrant.
+The owner selected the leading half for topCenter/bottomCenter; those positions
+are centered within that half and no longer straddle the width midpoint.
+
+Finite measurement proposals now use half width and half height, preserving
+outer and midpoint insets. Only bottomTrailing + stacks uses full height.
+Intrinsic fallback hosts reserve enough room for the content plus the opposite
+quadrant. Both static drawing clips and moving hit regions use these same bounds.
+Original scale defaults, explicit scales, queue/timer policy and native caller
+animation curves remain unchanged. Different anchors remain independently placed.
+
+Hit diagnostics exposed a stale intermediate anchor rectangle when an extra
+BannerHitRects preference was written back to state during placement. The final
+implementation observes resolved anchor rectangles directly with onGeometryChange,
+removing that additional preference cycle. It still uses interaction-only state;
+rectangle updates never feed size proposals, host dimensions or padding.
+Public click tests verify all six positions in RTL/LTR, moving hits, background
+pass-through and stack gaps/removal. All four focused interaction tests pass.
+
+Four focused quadrant raster tests pass on macOS: all positions at multiple
+host sizes in direct/queued mode and RTL/LTR, the exclusive bottom-trailing pile
+exception, native inward vertical insertion/removal, and width/height resizing
+without remounting. Resistant 900x900 content makes both dimensions observable.
+Historical tests were updated for the explicit new center alignment and bounds;
+fixed-size raw native probe rectangles are not treated as their clipped paint.
+
+The local app details path still bypasses the SDK. A minimal integration patch
+is prepared at /private/tmp/iptvfaves-quadrant-integration/integration.patch,
+but application changes require the owner's approval of the expanded scope.
+No application file has been changed for this update.
+
+Focused logs: /private/tmp/a1r2-quadrant-focused.log and
+/private/tmp/a1r2-quadrant-observed-hits.log. Full and cross-platform verification
+are recorded below after completion. Earlier hit diagnostics are retained outside
+the checkout; their stale rectangles and outdated probe clicks are not final
+verification results.
+
+
+Final 0.1.4 verification (unchanged Swift source/test hashes):
+- The complete macOS run executed 94 tests, with one existing glass-capture skip.
+  Four assertions failed in one wall-clock animation method during concurrent
+  simulator rendering. All other methods passed. The failed method was rerun
+  alone with an idle assertion and unchanged assertions/sources: one test, zero
+  failures. Across these completed runs, all 93 non-skipped methods passed.
+  The first failure is preserved, not reclassified as a successful full run.
+- Duo, iPhone, iPad and tvOS 27.0: seven selected tests each, zero failures,
+  covering all quadrant positions, width/height resize, the pile exception,
+  native motion, long URLs and original/explicit scale.
+- Additional tvOS custom-button focus check: one test, zero failures.
+- Source/test SHA-256 hashes remained unchanged throughout the platform batch
+  and isolated macOS retry. Diff whitespace checks passed.
+
+Evidence: /private/tmp/a1r2-quadrant-full.log,
+/private/tmp/a1r2-quadrant-animation-serial.log,
+/private/tmp/a1r2-quadrant-platform-results.json, the adjacent per-platform logs,
+and /private/tmp/a1r2-quadrant-tvos-focus.log. These are SDK fixtures, not a claim
+that the unchanged application's raw details view now uses SDK constraints.
+The prepared app integration patch remains unapplied pending approval.

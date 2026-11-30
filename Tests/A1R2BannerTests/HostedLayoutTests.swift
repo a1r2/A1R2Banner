@@ -419,7 +419,7 @@ final class HostedLayoutTests: XCTestCase {
         let intrinsic = try XCTUnwrap(frames["intrinsic"])
         XCTAssertGreaterThan(content.height, 100)
         contained(content, in: intrinsic)
-        XCTAssertEqual(intrinsic.height, content.height + 40, accuracy: 2)
+        XCTAssertEqual(intrinsic.height, 2 * (content.height + 40), accuracy: 2)
     }
 
     #if os(tvOS)
@@ -506,9 +506,9 @@ final class HostedLayoutTests: XCTestCase {
     }
 
     #if os(macOS)
-    func testTopCornerHitRegionsUseTheirPhysicalHalfInBothDirections() async throws {
+    func testQuadrantHitRegionsUseTheirPhysicalQuarterInBothDirections() async throws {
         for rtl in [false, true] {
-            for position: BannerPosition in [.topLeading, .topTrailing] {
+            for position: BannerPosition in [.topLeading, .topCenter, .topTrailing, .bottomLeading, .bottomCenter, .bottomTrailing] {
                 var backgroundHits = 0
                 TapObservation.hits = 0
                 await host(Color.green.onTapGesture { backgroundHits += 1 }.overlay {
@@ -519,13 +519,13 @@ final class HostedLayoutTests: XCTestCase {
                 func click(x: CGFloat) {
                     for type: NSEvent.EventType in [.leftMouseDown, .leftMouseUp] {
                         window.sendEvent(NSEvent.mouseEvent(with: type,
-                            location: CGPoint(x: x, y: 260), modifierFlags: [],
+                            location: CGPoint(x: x, y: position.isTopAnchored ? 260 : 40), modifierFlags: [],
                             timestamp: ProcessInfo.processInfo.systemUptime, windowNumber: window.windowNumber,
                             context: nil, eventNumber: 1, clickCount: 1,
                             pressure: type == .leftMouseDown ? 1 : 0)!)
                     }
                 }
-                let left = (position == .topLeading) != rtl
+                let left = (position != .topTrailing && position != .bottomTrailing) != rtl
                 click(x: left ? 60 : 300)
                 try await Task.sleep(for: .milliseconds(60))
                 XCTAssertEqual(TapObservation.hits, 1, "visible content must remain interactive")
@@ -537,7 +537,7 @@ final class HostedLayoutTests: XCTestCase {
         }
     }
 
-    func testMovingHitFootprintIsClippedOnlyByHost() async throws {
+    func testMovingHitFootprintIsClippedByItsQuadrant() async throws {
         var bannerHits = 0
         var backgroundHits = 0
         await host(Color.green.onTapGesture { backgroundHits += 1 }.overlay {
@@ -549,7 +549,12 @@ final class HostedLayoutTests: XCTestCase {
         for _ in 0..<100 {
             refreshFrames()
             if let moving = frames["moving-content"] {
-                visible = moving.intersection(region)
+                // The probe is inside resistant 40-point content. Its bounded
+                // drawing surface is shorter in this 100-point quadrant host.
+                var painted = moving
+                painted.size.height = min(moving.height, region.height / 2 - 2 * min(20, region.height / 10))
+                visible = painted.intersection(CGRect(x: region.minX, y: region.minY,
+                                                     width: region.width / 2, height: region.height / 2))
                 if !visible.isNull && visible.height >= 10 { break }
             }
             try await Task.sleep(for: .milliseconds(50))
@@ -559,7 +564,7 @@ final class HostedLayoutTests: XCTestCase {
         func click(y: CGFloat) {
             for type: NSEvent.EventType in [.leftMouseDown, .leftMouseUp] {
                 window.sendEvent(NSEvent.mouseEvent(with: type,
-                    location: CGPoint(x: region.midX, y: 300 - y), modifierFlags: [],
+                    location: CGPoint(x: visible.midX, y: 300 - y), modifierFlags: [],
                     timestamp: ProcessInfo.processInfo.systemUptime, windowNumber: window.windowNumber,
                     context: nil, eventNumber: 1, clickCount: 1, pressure: type == .leftMouseDown ? 1 : 0)!)
             }
@@ -601,7 +606,10 @@ final class HostedLayoutTests: XCTestCase {
         try? await Task.sleep(for: .milliseconds(1000))
         refreshFrames()
         let content = try XCTUnwrap(frames["tappable"])
-        click(CGPoint(x: content.midX, y: content.midY))
+        let visible = content.intersection(CGRect(x: region.minX, y: region.minY,
+                                                 width: region.width / 2, height: region.height / 2))
+        XCTAssertFalse(visible.isEmpty)
+        click(CGPoint(x: visible.midX, y: visible.midY))
         try? await Task.sleep(for: .milliseconds(60))
         XCTAssertEqual(TapObservation.hits, 1)
         click(CGPoint(x: 10, y: 10))
@@ -609,7 +617,7 @@ final class HostedLayoutTests: XCTestCase {
         XCTAssertEqual(backgroundHits, 2, "unused overlay space passes clicks to the host")
         manager.clear()
         try? await Task.sleep(for: .milliseconds(80))
-        click(CGPoint(x: content.midX, y: content.midY))
+        click(CGPoint(x: visible.midX, y: visible.midY))
         try? await Task.sleep(for: .milliseconds(60))
         XCTAssertEqual(TapObservation.hits, 1)
         XCTAssertEqual(backgroundHits, 3, "removing the last banner releases its interaction region")
@@ -694,7 +702,8 @@ final class HostedLayoutTests: XCTestCase {
                 let region = try XCTUnwrap(frames["host"])
                 contained(content, in: region)
                 switch position {
-                case .topCenter, .bottomCenter: XCTAssertEqual(content.midX, region.midX, accuracy: 1)
+                case .topCenter, .bottomCenter:
+                    XCTAssertEqual(content.midX, region.minX + region.width * (rtl ? 0.75 : 0.25), accuracy: 1)
                 case .topLeading, .bottomLeading:
                     XCTAssertEqual(rtl ? region.maxX - content.maxX : content.minX - region.minX, 20, accuracy: 1)
                 default:
@@ -900,7 +909,7 @@ private struct CornerTapBanner: BannerPresentable {
                          showAnimation: nil, renderScale: 1)
     }
     func makeContent() -> some View {
-        Color.red.frame(width: 80, height: 40).onTapGesture { TapObservation.hits += 1 }
+        Color.red.frame(width: 80, height: 40).onTapGesture { TapObservation.hits += 1 }.record("quad-tap")
     }
 }
 

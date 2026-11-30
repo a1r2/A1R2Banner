@@ -26,30 +26,33 @@ enum BannerSizing {
         #endif
     }
 
-    /// Top corner content stays on its own side of the host midpoint, with
-    /// the same decorative inset at the outer edge and at the middle.
-    static func contentWidth(_ hostWidth: CGFloat, at position: BannerPosition) -> CGFloat {
+    /// Every slot owns one horizontal half. Center positions are centered
+    /// inside the semantic leading half, as selected by the owner.
+    static func contentWidth(_ hostWidth: CGFloat, at _: BannerPosition) -> CGFloat {
         let width = dimension(hostWidth, fallback: 0)
-        let inset = inset(width)
-        switch position {
-        case .topLeading, .topTrailing: return max(0, width / 2 - 2 * inset)
-        default: return max(0, width - 2 * inset)
-        }
+        return max(0, width / 2 - 2 * inset(width))
     }
 
-    /// A permanent drawing/interaction boundary, independent of content size
-    /// and native transition transforms. Only top corners own a half-host.
+    static func allowsVerticalPile(at position: BannerPosition, stacks: Bool) -> Bool {
+        position == .bottomTrailing && stacks
+    }
+
+    static func contentHeight(_ hostHeight: CGFloat, at position: BannerPosition, stacks: Bool) -> CGFloat {
+        let height = dimension(hostHeight, fallback: 0)
+        let allocation = allowsVerticalPile(at: position, stacks: stacks) ? height : height / 2
+        return max(0, allocation - 2 * inset(height))
+    }
+
+    /// Permanent drawing/interaction bounds. Only a bottom-trailing pile can
+    /// extend vertically into the upper half; its width is still restricted.
     static func drawingBounds(_ bounds: CGRect, at position: BannerPosition,
-                              direction: LayoutDirection) -> CGRect {
-        let leading: Bool
-        switch position {
-        case .topLeading: leading = true
-        case .topTrailing: leading = false
-        default: return bounds
-        }
+                              direction: LayoutDirection, stacks: Bool = false) -> CGRect {
+        let leading = position != .topTrailing && position != .bottomTrailing
         let left = leading == (direction == .leftToRight)
-        return CGRect(x: left ? bounds.minX : bounds.midX, y: bounds.minY,
-                      width: bounds.width / 2, height: bounds.height)
+        let height = allowsVerticalPile(at: position, stacks: stacks) ? bounds.height : bounds.height / 2
+        return CGRect(x: left ? bounds.minX : bounds.midX,
+                      y: position.isTopAnchored ? bounds.minY : bounds.maxY - height,
+                      width: bounds.width / 2, height: height)
     }
 
     static func limit(_ proposal: ProposedViewSize, maximumWidth: CGFloat) -> CGSize {
@@ -102,28 +105,32 @@ struct BannerStacksKey: LayoutValueKey {
 
 /// Measured placement only. Subviews remain in enqueue order for drawing, while
 /// each bottom position accumulates its own actual content heights. Each banner
-/// receives its own width proposal; top corners occupy independent half-hosts.
+/// receives a quadrant proposal, except for bottom-trailing vertical piles.
 struct BannerRegionLayout: Layout {
     var position: BannerPosition? = nil
     var spacing: CGFloat = 16
 
     func sizeThatFits(proposal: ProposedViewSize, subviews: Subviews, cache: inout ()) -> CGSize {
         let idealWidth = subviews.map { $0.sizeThatFits(.unspecified).width }.max() ?? 0
-        let width = BannerSizing.dimension(proposal.width, fallback: idealWidth + 40)
+        let width = BannerSizing.dimension(proposal.width, fallback: 2 * (idealWidth + 40))
         var used: [BannerPosition: CGFloat] = [:]
         var height: CGFloat = 0
         for view in subviews {
             let anchor = position ?? view[BannerPositionKey.self]
-            let measured = view.sizeThatFits(ProposedViewSize(width: BannerSizing.contentWidth(width, at: anchor), height: nil)).height
-            if view[BannerStacksKey.self] && !anchor.isTopAnchored {
-                let previous = used[anchor, default: 0]
-                height = max(height, previous + measured)
-                used[anchor] = previous + measured + gap
-            } else {
-                height = max(height, measured)
+            let stacks = view[BannerStacksKey.self]
+            let availableHeight = proposal.height.map {
+                BannerSizing.contentHeight($0, at: anchor, stacks: stacks)
             }
+            let measured = view.sizeThatFits(ProposedViewSize(
+                width: BannerSizing.contentWidth(width, at: anchor), height: availableHeight)).height
+            let piles = stacks && !anchor.isTopAnchored
+            let required = (piles ? used[anchor, default: 0] : 0) + measured
+            if piles { used[anchor] = required + gap }
+            let requiredHost = BannerSizing.allowsVerticalPile(at: anchor, stacks: stacks)
+                ? required + 40 : 2 * (required + 40)
+            height = max(height, requiredHost)
         }
-        return CGSize(width: width, height: BannerSizing.dimension(proposal.height, fallback: height + 40))
+        return CGSize(width: width, height: BannerSizing.dimension(proposal.height, fallback: height))
     }
 
     func placeSubviews(in bounds: CGRect, proposal: ProposedViewSize, subviews: Subviews, cache: inout ()) {
@@ -133,13 +140,16 @@ struct BannerRegionLayout: Layout {
             let anchor = position ?? view[BannerPositionKey.self]
             let stacks = view[BannerStacksKey.self] && !anchor.isTopAnchored
             let consumed = stacks ? used[anchor, default: 0] : 0
-            let available = ProposedViewSize(width: BannerSizing.contentWidth(bounds.width, at: anchor), height: max(0, region.height - consumed))
+            let available = ProposedViewSize(
+                width: BannerSizing.contentWidth(bounds.width, at: anchor),
+                height: max(0, BannerSizing.contentHeight(bounds.height, at: anchor,
+                    stacks: view[BannerStacksKey.self]) - consumed))
             let size = view.sizeThatFits(available)
             let x: CGFloat
             switch anchor {
             case .topLeading, .bottomLeading: x = region.minX
             case .topTrailing, .bottomTrailing: x = region.maxX - size.width
-            case .topCenter, .bottomCenter: x = region.midX - size.width / 2
+            case .topCenter, .bottomCenter: x = bounds.minX + bounds.width / 4 - size.width / 2
             }
             let y = anchor.isTopAnchored ? region.minY : region.maxY - consumed - size.height
             view.place(at: CGPoint(x: x, y: y), anchor: .topLeading, proposal: available)
@@ -159,45 +169,42 @@ struct BannerHitAnchors: PreferenceKey {
         value += nextValue()
     }
 }
-private struct BannerHitRects: PreferenceKey {
-    static let defaultValue: [CGRect] = []
-    static func reduce(value: inout [CGRect], nextValue: () -> [CGRect]) { value += nextValue() }
-}
-
 /// Resolves moving content anchors inside the host. Geometry is read only for
 /// interaction: these rectangles never participate in measurement or placement.
 struct BannerHostHits: ViewModifier {
     var position: BannerPosition = .topCenter
+    var stacks = false
     @Environment(\.layoutDirection) private var direction
     @State private var rects: [CGRect] = []
     func body(content: Content) -> some View {
         content
             .backgroundPreferenceValue(BannerHitAnchors.self) { anchors in
-                GeometryReader { geometry in
-                    Color.clear.preference(key: BannerHitRects.self, value: anchors.compactMap {
-                        let rest = geometry[$0.bounds]
+                Color.clear
+                    .onGeometryChange(for: [CGRect].self) { geometry in
                         let boundary = BannerSizing.drawingBounds(CGRect(origin: .zero, size: geometry.size),
-                                                                 at: position, direction: direction)
-                        let rect = rest.intersection(boundary)
-                        return rect.isNull || rect.isEmpty ? nil : rect
-                    })
-                }.allowsHitTesting(false)
+                                                                 at: position, direction: direction, stacks: stacks)
+                        return anchors.compactMap {
+                            let rect = geometry[$0.bounds].intersection(boundary)
+                            return rect.isNull || rect.isEmpty ? nil : rect
+                        }
+                    } action: { rects = $0 }
+                    .allowsHitTesting(false)
             }
-            .onPreferenceChange(BannerHitRects.self) { rects = $0 }
             .contentShape(BannerHitShape(rects: rects))
             .allowsHitTesting(!rects.isEmpty)
     }
 }
 
 /// Clip after native presentation so oversized descendants, transition travel
-/// and spring overshoot cannot draw into the opposite top corner's half.
+/// and spring overshoot cannot draw outside the allocated quadrant.
 struct BannerHostBoundary: Shape {
     // Bounds already resolve semantic leading/trailing into physical coordinates.
     nonisolated var layoutDirectionBehavior: LayoutDirectionBehavior { .fixed }
     var position: BannerPosition
     var direction: LayoutDirection
+    var stacks = false
     func path(in bounds: CGRect) -> Path {
-        Path { $0.addRect(BannerSizing.drawingBounds(bounds, at: position, direction: direction)) }
+        Path { $0.addRect(BannerSizing.drawingBounds(bounds, at: position, direction: direction, stacks: stacks)) }
     }
 }
 

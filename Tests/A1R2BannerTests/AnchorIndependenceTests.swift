@@ -28,7 +28,7 @@ private struct AnchorBanner: BannerPresentable {
     }
     func makeContent() -> some View {
         Rectangle().fill(.red)
-            .frame(width: flexible ? nil : 80, height: height)
+            .frame(width: flexible ? nil : 80).frame(maxHeight: height)
             .background(AnchorProbe(key: "b\(key)"))
     }
 }

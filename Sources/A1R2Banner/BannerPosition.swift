@@ -17,8 +17,9 @@ public enum BannerPosition: Sendable, Hashable {
     case topTrailing
     case bottomLeading
     case bottomTrailing
+    /// Bottom edge, centered within the host's semantic leading half.
     case bottomCenter
-    /// Top edge of the host region, horizontally centered.
+    /// Top edge, centered within the host's semantic leading half.
     case topCenter
 }
 

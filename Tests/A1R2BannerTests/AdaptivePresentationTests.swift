@@ -33,14 +33,13 @@ private struct ResizingTopCorners: View {
 }
 
 extension PresentationSemanticsTests {
-    func testTopCornersUseHalfHostAndOtherAnchorsUseFullHost() async throws {
+    func testEveryAnchorUsesHalfHostWidth() async throws {
         for scale: CGFloat? in [nil, 1] {
             for position: BannerPosition in [.topLeading, .topCenter, .topTrailing, .bottomLeading, .bottomCenter, .bottomTrailing] {
                 host(BannerView(banner: HostBoundedBanner(key: 0, position: position, scale: scale)))
                 try await Task.sleep(for: .milliseconds(350))
                 let frame = try XCTUnwrap(capture("host-width-position-\(position)"))
-                let corner = position == .topLeading || position == .topTrailing
-                XCTAssertEqual(frame.width, corner ? 140 : 320, accuracy: 1)
+                XCTAssertEqual(frame.width, 140, accuracy: 1)
                 if position == .topLeading { XCTAssertLessThanOrEqual(frame.maxX, 180) }
                 if position == .topTrailing { XCTAssertGreaterThanOrEqual(frame.minX, 180) }
                 XCTAssertGreaterThanOrEqual(frame.minX, 20 - 1)

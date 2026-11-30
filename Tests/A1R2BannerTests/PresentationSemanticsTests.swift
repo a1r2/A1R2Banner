@@ -51,13 +51,13 @@ final class PresentationSemanticsTests: XCTestCase {
         try await super.tearDown()
     }
 
-    func host<V: View>(_ view: V, width: CGFloat = 360) {
+    func host<V: View>(_ view: V, width: CGFloat = 360, height: CGFloat = 300) {
         #if os(macOS)
         _ = NSApplication.shared
         window?.orderOut(nil)
-        let root = NSHostingView(rootView: Color.black.overlay { view }.frame(width: width, height: 300))
+        let root = NSHostingView(rootView: Color.black.overlay { view }.frame(width: width, height: height))
         root.sizingOptions = []
-        let window = NSWindow(contentRect: CGRect(x: 0, y: 0, width: width, height: 300), styleMask: [.borderless], backing: .buffered, defer: false)
+        let window = NSWindow(contentRect: CGRect(x: 0, y: 0, width: width, height: height), styleMask: [.borderless], backing: .buffered, defer: false)
         window.contentView = root
         self.window = window
         window.orderFrontRegardless()
@@ -65,7 +65,7 @@ final class PresentationSemanticsTests: XCTestCase {
         #else
         window?.isHidden = true
         let controller = UIViewController()
-        let hosting = UIHostingController(rootView: viewCanvas(view, width: width).ignoresSafeArea())
+        let hosting = UIHostingController(rootView: viewCanvas(view, width: width, height: height).ignoresSafeArea())
         // The fixture supplies its own finite usable region. In particular,
         // Duo window safe areas must not shift/crop this virtual test canvas.
         hosting.safeAreaRegions = []
@@ -77,13 +77,13 @@ final class PresentationSemanticsTests: XCTestCase {
         window.makeKeyAndVisible()
         controller.addChild(hosting)
         controller.view.addSubview(hosting.view)
-        hosting.view.bounds = CGRect(x: 0, y: 0, width: width, height: 300)
+        hosting.view.bounds = CGRect(x: 0, y: 0, width: width, height: height)
         hosting.view.layer.anchorPoint = .zero
         hosting.view.layer.position = .zero
         // Virtualize wide test hosts entirely inside the native window. UIKit
         // throttles offscreen composition, so resizing a window or letting the
         // tested region extend beyond it is not a valid animation-clock fixture.
-        let viewportScale = min(1, controller.view.bounds.width / max(1, width), controller.view.bounds.height / 300)
+        let viewportScale = min(1, controller.view.bounds.width / max(1, width), controller.view.bounds.height / max(1, height))
         hosting.view.transform = CGAffineTransform(scaleX: viewportScale, y: viewportScale)
         hosting.didMove(toParent: controller)
         hosting.view.layoutIfNeeded()
@@ -91,8 +91,8 @@ final class PresentationSemanticsTests: XCTestCase {
         #endif
     }
 
-    private func viewCanvas<V: View>(_ view: V, width: CGFloat) -> some View {
-        Color.black.overlay { view }.frame(width: width, height: 300)
+    private func viewCanvas<V: View>(_ view: V, width: CGFloat, height: CGFloat) -> some View {
+        Color.black.overlay { view }.frame(width: width, height: height)
     }
 
     private func beginMotion<V: View>(_ view: V, width: CGFloat, name: String) async -> ContinuousClock.Instant {
@@ -247,7 +247,7 @@ final class PresentationSemanticsTests: XCTestCase {
                 let rect = try XCTUnwrap(capture("offset-\(position)-\(offset)"))
                 let top = [.topLeading, .topCenter, .topTrailing].contains(position)
                 XCTAssertEqual(rect.minY, max(0, (top ? 20 : 240) + offset), accuracy: 2, "offset remains a signed y translation")
-                if position == .topCenter || position == .bottomCenter { XCTAssertEqual(rect.midX, 180, accuracy: 2) }
+                if position == .topCenter || position == .bottomCenter { XCTAssertEqual(rect.midX, 90, accuracy: 2) }
             }
         }
     }

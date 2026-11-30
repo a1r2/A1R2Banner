@@ -14,7 +14,8 @@ import SwiftUI
 /// `banner.bannerProperties.position`.
 ///
 /// The host defines the usable region. Content is measured inside it, with a
-/// bounded preferred width. Top corners each use half the local host width.
+/// bounded preferred width and height within its host quadrant. Only a
+/// bottom-trailing pile may extend vertically beyond its quadrant.
 /// Default art scale preserves the original iPhone/iPad proportions.
 /// Safe-area policy belongs to the host. Honors Reduce Motion and VoiceOver.
 public struct BannerView<Banner: BannerPresentable>: View {
@@ -45,9 +46,11 @@ public struct BannerView<Banner: BannerPresentable>: View {
     public var body: some View {
         BannerRegionLayout(position: banner.bannerProperties.position) {
             BannerPresentation(banner: banner, duration: duration, stackOffset: stackOffset, onMeasure: onMeasure)
+                .layoutValue(key: BannerStacksKey.self, value: banner.bannerProperties.stacks)
         }
-        .clipShape(BannerHostBoundary(position: banner.bannerProperties.position, direction: direction))
-        .modifier(BannerHostHits(position: banner.bannerProperties.position))
+        .clipShape(BannerHostBoundary(position: banner.bannerProperties.position, direction: direction,
+                                      stacks: banner.bannerProperties.stacks))
+        .modifier(BannerHostHits(position: banner.bannerProperties.position, stacks: banner.bannerProperties.stacks))
     }
 }
 
