@@ -69,6 +69,7 @@ private struct ProbeBanner: BannerPresentable {
             case 4: HStack { Image(systemName: "info.circle"); Text(String(repeating: "Label ", count: 20)) }
             case 5: VStack { Text("Title"); Text(String(repeating: "Details ", count: 30)) }
             case 7: Text("Tall").frame(minHeight: 100)
+            case 8: Text("Air and Space (SE)").font(.system(size: 34)).lineLimit(3).padding(20)
             default: Rectangle().fill(.red).frame(width: 900, height: 80)
             }
         }
@@ -323,6 +324,24 @@ final class HostedLayoutTests: XCTestCase {
             }
         }
         #endif
+    }
+
+    func testScaledShortContentKeepsItsOuterAnchor() async throws {
+        for scale: CGFloat in [0.4, 0.5, 1] {
+            for width: CGFloat in [360, 466, 956] {
+                for position: BannerPosition in [.topLeading, .topTrailing] {
+                    for kind in [0, 8] {
+                        await host(BannerView(banner: ProbeBanner(kind: kind, position: position, renderScale: scale)),
+                                   size: CGSize(width: width, height: 600))
+                        let content = try XCTUnwrap(frames["content\(kind)"])
+                        let region = try XCTUnwrap(frames["host"])
+                        XCTAssertEqual(position == .topLeading ? content.minX : content.maxX,
+                                       position == .topLeading ? region.minX + 20 : region.maxX - 20, accuracy: 1,
+                                       "scale=\(scale) width=\(width) position=\(position) content=\(content)")
+                    }
+                }
+            }
+        }
     }
 
     func testPublicDefaultAndExplicitArtworkScales() async throws {
