@@ -30,6 +30,7 @@ public struct BannerView<Banner: BannerPresentable>: View {
     var stackOffset: CGFloat
     var onMeasure: ((CGSize) -> Void)?
     @Environment(\.layoutDirection) private var direction
+    @Environment(\.bannerViewportSize) private var viewport
 
     public init(banner: Banner, duration: TimeInterval? = nil, stackOffset: CGFloat = 0) {
         self.banner = banner
@@ -45,7 +46,7 @@ public struct BannerView<Banner: BannerPresentable>: View {
     #endif
 
     public var body: some View {
-        BannerRegionLayout(position: banner.bannerProperties.position) {
+        BannerRegionLayout(position: banner.bannerProperties.position, viewport: viewport) {
             BannerPresentation(banner: banner, duration: duration, stackOffset: stackOffset, onMeasure: onMeasure)
                 .layoutValue(key: BannerStacksKey.self, value: banner.bannerProperties.stacks)
                 .layoutValue(key: BannerRelativeSizeKey.self, value: banner.bannerProperties.relativeSize)
@@ -66,6 +67,8 @@ struct BannerPresentation<Banner: BannerPresentable>: View {
     var onMeasure: ((CGSize) -> Void)? = nil
 
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
+    @Environment(\.bannerViewportSize) private var viewport
+    @Environment(\.bannerReferenceShortEdge) private var referenceShortEdge
     @State private var showBannerView = false
     @State private var didStart = false
     @State private var exitCompleted = false
@@ -113,7 +116,9 @@ struct BannerPresentation<Banner: BannerPresentable>: View {
         }
     }
 
-    private var scale: CGFloat { BannerSizing.renderScale(props.renderScale) }
+    private var scale: CGFloat {
+        BannerSizing.renderScale(props.renderScale, viewport: viewport, referenceShortEdge: referenceShortEdge)
+    }
 
     private func artwork(scale: CGFloat) -> some View {
         BannerContentLayout(maximumWidth: props.relativeSize == nil ? props.maximumWidth : .greatestFiniteMagnitude,

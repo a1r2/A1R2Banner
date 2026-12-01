@@ -6,6 +6,23 @@ import UIKit
 @testable import A1R2Banner
 
 final class BannerSizingTests: XCTestCase {
+    func testSharedViewportSeparatesSizingFromPlacementAndDefaultScale() throws {
+        let viewport = CGSize(width: 956, height: 440)
+        let target = BannerSizing.proposal(host: ProposedViewSize(width: 956, height: 300),
+            at: .topTrailing, stacks: false, relativeSize: CGSize(width: 0.35, height: 0.15),
+            referenceSize: CGSize(width: 380, height: 160), viewport: viewport)
+        XCTAssertEqual(try XCTUnwrap(target.width), 154, accuracy: 0.01)
+        XCTAssertEqual(try XCTUnwrap(target.height), 154 * 160 / 380, accuracy: 0.01)
+        XCTAssertEqual(BannerSizing.renderScale(nil, viewport: viewport, referenceShortEdge: 1080),
+                       440.0 / 1080, accuracy: 0.001)
+        XCTAssertEqual(BannerSizing.renderScale(0.7, viewport: viewport, referenceShortEdge: 1080), 0.7)
+        let tiny = BannerSizing.proposal(host: ProposedViewSize(width: 120, height: 80),
+            at: .topTrailing, stacks: false, relativeSize: CGSize(width: 0.35, height: 0.15),
+            referenceSize: CGSize(width: 380, height: 160), viewport: viewport)
+        XCTAssertEqual(tiny.width, 36)
+        XCTAssertEqual(try XCTUnwrap(tiny.height), 36 * 160 / 380, accuracy: 0.01)
+    }
+
     func testRelativeProposalsRemainBoundedAndHandleInvalidFractions() throws {
         let host = ProposedViewSize(width: 1920, height: 1080)
         let relative = BannerSizing.proposal(host: host, at: .topTrailing, stacks: false,

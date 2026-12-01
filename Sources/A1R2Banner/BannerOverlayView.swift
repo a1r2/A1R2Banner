@@ -15,6 +15,8 @@ import SwiftUI
 struct BannerOverlayView<Banner: BannerPresentable>: View {
     @ObservedObject var manager: BannerManager<Banner>
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
+    @Environment(\.bannerViewportSize) private var viewport
+    @Environment(\.bannerReferenceShortEdge) private var referenceShortEdge
     @State private var measured: [UUID: CGSize] = [:]
 
     var body: some View {
@@ -46,7 +48,8 @@ struct BannerOverlayView<Banner: BannerPresentable>: View {
         // Direct stackOffset is in content points; measured pile space is in
         // host points. Avoid applying the explicit scale twice.
         var view = BannerView(banner: item.banner, duration: item.duration,
-                              stackOffset: offset / BannerSizing.renderScale(props.renderScale))
+                              stackOffset: offset / BannerSizing.renderScale(props.renderScale,
+                                  viewport: viewport, referenceShortEdge: referenceShortEdge))
         view.onMeasure = { size in
             if measured[item.id] != size { measured[item.id] = size }
         }

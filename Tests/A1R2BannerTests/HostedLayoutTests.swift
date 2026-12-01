@@ -808,6 +808,64 @@ final class HostedLayoutTests: XCTestCase {
         }
     }
 
+    func testSharedViewportKeepsSizingWhenControlAreaChanges() async throws {
+        let geometry = ChangingRegion()
+        await host(ViewportProbe(geometry: geometry), size: CGSize(width: 1400, height: 1100))
+        for size in [CGSize(width: 956, height: 440), CGSize(width: 440, height: 956),
+                     CGSize(width: 956, height: 668), CGSize(width: 668, height: 956)] {
+            for reserved: CGFloat in [84, 140] {
+                geometry.width = size.width
+                geometry.height = size.height
+                geometry.reservedHeight = reserved
+                try await Task.sleep(for: .milliseconds(90))
+                refreshFrames()
+                let content = try XCTUnwrap(frames["content9"])
+                let placement = try XCTUnwrap(frames["placement"])
+                XCTAssertEqual(content.width, min(size.width, size.height) * 0.35, accuracy: 1)
+                XCTAssertEqual(content.height, content.width * 160 / 380, accuracy: 1)
+                XCTAssertEqual(content.maxX, placement.maxX - 20, accuracy: 1)
+                contained(content, in: placement)
+            }
+        }
+    }
+
+    func testSharedViewportDefaultScalePreservesMeasuredPileSpacing() async throws {
+        let geometry = ChangingRegion()
+        let manager = BannerManager<ProbeBanner>(stackGap: 16)
+        for kind in [0, 2] { manager.enqueue(ProbeBanner(kind: kind, position: .bottomTrailing, stacks: true)) }
+        await host(ViewportProbe(geometry: geometry, manager: manager), size: CGSize(width: 1400, height: 1100))
+        for size in [CGSize(width: 956, height: 440), CGSize(width: 440, height: 956), CGSize(width: 956, height: 668)] {
+            geometry.width = size.width
+            geometry.height = size.height
+            try await Task.sleep(for: .milliseconds(150))
+            refreshFrames()
+            let first = try XCTUnwrap(frames["content0"])
+            let second = try XCTUnwrap(frames["content2"])
+            let placement = try XCTUnwrap(frames["placement"])
+            XCTAssertEqual(first.minY - second.maxY, 16, accuracy: 1)
+            contained(first, in: placement)
+            contained(second, in: placement)
+        }
+        manager.clear()
+    }
+
+    func testOverlayViewportOverloadMatchesExplicitViewport() async throws {
+        let manager = BannerManager<ProbeBanner>()
+        manager.enqueue(ProbeBanner(kind: 0))
+        for size in [CGSize(width: 956, height: 440), CGSize(width: 440, height: 956)] {
+            await host(Color.clear.bannerOverlay(manager, referenceShortEdge: 1080), size: size)
+            let implicit = try XCTUnwrap(frames["content0"])
+            await host(BannerViewport(referenceShortEdge: 1080) {
+                Color.clear.bannerOverlay(manager)
+            }, size: size)
+            let explicit = try XCTUnwrap(frames["content0"])
+            XCTAssertEqual(implicit.width, explicit.width, accuracy: 1)
+            XCTAssertEqual(implicit.height, explicit.height, accuracy: 1)
+            XCTAssertEqual(implicit.minX, explicit.minX, accuracy: 1)
+        }
+        manager.clear()
+    }
+
     func testRasterizedBackgroundIsClippedToMeasuredSurface() async throws {
         await host(BannerContentLayout(maximumWidth: 120) {
             Rectangle().fill(.red).frame(width: 900, height: 100)
@@ -856,6 +914,29 @@ final class HostedLayoutTests: XCTestCase {
 private final class ChangingRegion: ObservableObject {
     @Published var width: CGFloat = 360
     @Published var height: CGFloat = 400
+    @Published var reservedHeight: CGFloat = 84
+}
+
+private struct ViewportProbe: View {
+    @ObservedObject var geometry: ChangingRegion
+    var manager: BannerManager<ProbeBanner>? = nil
+    var body: some View {
+        BannerViewport(referenceShortEdge: 1080) {
+            VStack(spacing: 0) {
+                Color.clear.frame(height: geometry.reservedHeight)
+                Group {
+                    if let manager { Color.clear.bannerOverlay(manager) }
+                    else {
+                        BannerView(banner: ProbeBanner(kind: 9,
+                            relativeSize: CGSize(width: 0.35, height: 0.15),
+                            referenceSize: CGSize(width: 380, height: 160)))
+                    }
+                }.record("placement")
+            }
+        }
+        .frame(width: geometry.width, height: geometry.height)
+        .record("viewport")
+    }
 }
 
 private struct ResizingProbe: View {

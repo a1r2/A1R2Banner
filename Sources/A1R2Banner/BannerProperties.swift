@@ -52,7 +52,8 @@ public struct BannerProperties {
     /// This is a content-design cap, independent of device or screen dimensions.
     /// relativeSize replaces this cap with the requested proportional box.
     public var maximumWidth: CGFloat
-    /// Optional bounding size as fractions of the local host's shorter dimension.
+    /// Optional bounding size as fractions of the nearest BannerViewport's shorter
+    /// dimension, or the local placement host when no shared viewport is supplied.
     /// A valid positive `frame` becomes the artwork's reference canvas: the SDK
     /// uniformly scales it to fit this box, preserving text, padding and aspect
     /// ratio. The reference canvas is never a fixed on-screen size.

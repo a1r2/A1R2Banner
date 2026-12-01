@@ -25,13 +25,13 @@ in with a single line.
 https://github.com/a1r2/A1R2Banner.git
 ```
 
-Choose **Up to Next Minor Version**, starting at **0.1.5**.
+Choose **Up to Next Minor Version**, starting at **0.1.6**.
 
 ### Package.swift
 
 ```swift
 dependencies: [
-    .package(url: "https://github.com/a1r2/A1R2Banner.git", .upToNextMinor(from: "0.1.5")),
+    .package(url: "https://github.com/a1r2/A1R2Banner.git", .upToNextMinor(from: "0.1.6")),
 ],
 targets: [
     .target(
@@ -42,11 +42,22 @@ targets: [
 ]
 ```
 
-The recommended integration is the versioned **0.1.5** release, allowing compatible
+The recommended integration is the versioned **0.1.6** release, allowing compatible
 0.1.x updates. The SDK remains pre-1.0; review migration notes before moving to a
-new minor version. For an exact pin, use `.package(url: ..., exact: "0.1.5")`.
+new minor version. For an exact pin, use `.package(url: ..., exact: "0.1.6")`.
 Consumers intentionally tracking development can use `branch: "main"`, or
 `revision: "<commit-sha>"` for a particular development snapshot.
+
+### 0.1.6 — shared viewport proportions
+
+- `BannerViewport` gives descendant banners a shared local sizing reference,
+  so app control rows can reserve placement space without shrinking artwork.
+- Optional reference-canvas scaling keeps default custom artwork consistent with
+  proportional banners; explicit native scales remain supported.
+- A root `.bannerOverlay(manager, referenceShortEdge:includesSafeArea:)` overload
+  supplies the same policy to queued banners without changing app content layout.
+- Pile offsets use the effective viewport scale, preserving measured spacing.
+  Safe-area inclusion affects sizing only; placement and quadrant clips remain local.
 
 ### 0.1.5 — proportional reference artwork
 
@@ -196,6 +207,32 @@ Banners at different positions are independent. Positions sharing a quadrant can
 ## Host-constrained layout
 
 ### Proportional artwork (0.1.5)
+
+#### Shared viewport reference (0.1.6)
+
+When controls reserve some of the player region, wrap that whole region in
+`BannerViewport` so its descendants share one sizing reference. A reserved Close
+row then changes placement space without shrinking the percentage-sized artwork:
+
+```swift
+BannerViewport(referenceShortEdge: 1080, includesSafeArea: true) {
+    VStack {
+        playerControls
+        Color.clear
+            .overlay { BannerView(banner: channelTitle) }
+            .bannerOverlay(manager)
+    }
+}
+```
+
+The optional `referenceShortEdge` also scales default custom artwork uniformly
+from its design coordinate system, instead of using a device idiom. Explicit
+`renderScale` values (including native glass content) stay authoritative for
+intrinsic artwork. Pile offsets use the same effective scale and remain spaced
+in host points. `includesSafeArea` includes local system insets in the sizing
+reference only; it does not move controls, ignore safe areas, or expand placement
+quadrants. This is an expanding viewport container, intended for a finite root
+player/window region rather than intrinsic inline content.
 
 Opt into a percentage of the **shorter local host dimension**, so rotating the
 same rectangle does not change the banner's size. Folding, window resizing and

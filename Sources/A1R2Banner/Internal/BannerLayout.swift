@@ -17,8 +17,12 @@ enum BannerSizing {
 
     /// Preserve the original proportions of custom TV-sized artwork on iOS.
     /// Explicit scales (including native-size GlassBanner) remain authoritative.
-    static func renderScale(_ value: CGFloat?) -> CGFloat {
+    static func renderScale(_ value: CGFloat?, viewport: CGSize? = nil, referenceShortEdge: CGFloat? = nil) -> CGFloat {
         if let value { return scale(value) }
+        if let viewport = validReference(viewport), let referenceShortEdge,
+           referenceShortEdge.isFinite, referenceShortEdge > 0 {
+            return scale(min(viewport.width, viewport.height) / referenceShortEdge)
+        }
         #if os(iOS)
         return UIDevice.current.userInterfaceIdiom == .pad ? 0.5 : 0.4
         #else
@@ -69,7 +73,8 @@ enum BannerSizing {
     static func inset(_ length: CGFloat) -> CGFloat { min(20, length / 10) }
 
     static func proposal(host: ProposedViewSize, at position: BannerPosition, stacks: Bool,
-                         relativeSize: CGSize?, referenceSize: CGSize? = nil, consumed: CGFloat = 0) -> ProposedViewSize {
+                         relativeSize: CGSize?, referenceSize: CGSize? = nil,
+                         viewport: CGSize? = nil, consumed: CGFloat = 0) -> ProposedViewSize {
         let width = dimension(host.width, fallback: 0)
         let height = host.height.map { dimension($0, fallback: 0) }
         let availableWidth = contentWidth(width, at: position)
@@ -81,7 +86,8 @@ enum BannerSizing {
                   let host, let available else { return available }
             return min(available, host * min(1, fraction))
         }
-        let shortEdge = height.map { min(width, $0) }
+        let shortEdge = validReference(viewport).map { min($0.width, $0.height) }
+            ?? height.map { min(width, $0) }
         let target = ProposedViewSize(width: relative(relativeSize?.width, host: shortEdge, available: availableWidth),
                                       height: relative(relativeSize?.height, host: shortEdge, available: availableHeight))
         if relativeSize != nil, let referenceSize = validReference(referenceSize),
@@ -150,6 +156,7 @@ struct BannerReferenceSizeKey: LayoutValueKey {
 struct BannerRegionLayout: Layout {
     var position: BannerPosition? = nil
     var spacing: CGFloat = 16
+    var viewport: CGSize? = nil
 
     func sizeThatFits(proposal: ProposedViewSize, subviews: Subviews, cache: inout ()) -> CGSize {
         let idealWidth = subviews.map { $0.sizeThatFits(.unspecified).width }.max() ?? 0
@@ -161,7 +168,7 @@ struct BannerRegionLayout: Layout {
             let stacks = view[BannerStacksKey.self]
             let available = BannerSizing.proposal(host: ProposedViewSize(width: width, height: proposal.height),
                 at: anchor, stacks: stacks, relativeSize: view[BannerRelativeSizeKey.self],
-                referenceSize: view[BannerReferenceSizeKey.self])
+                referenceSize: view[BannerReferenceSizeKey.self], viewport: viewport)
             let measured = view.sizeThatFits(available).height
             let piles = stacks && !anchor.isTopAnchored
             let required = (piles ? used[anchor, default: 0] : 0) + measured
@@ -182,7 +189,7 @@ struct BannerRegionLayout: Layout {
             let consumed = stacks ? used[anchor, default: 0] : 0
             let available = BannerSizing.proposal(host: ProposedViewSize(bounds.size), at: anchor,
                 stacks: view[BannerStacksKey.self], relativeSize: view[BannerRelativeSizeKey.self],
-                referenceSize: view[BannerReferenceSizeKey.self], consumed: consumed)
+                referenceSize: view[BannerReferenceSizeKey.self], viewport: viewport, consumed: consumed)
             let size = view.sizeThatFits(available)
             let x: CGFloat
             switch anchor {
