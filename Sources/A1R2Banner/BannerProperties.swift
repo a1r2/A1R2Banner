@@ -12,12 +12,14 @@ import SwiftUI
 
 /// Styling for a single banner. The host builds one of these per banner value.
 ///
-/// The SDK consumes timing, positioning, maximumWidth and effective renderScale.
+/// The SDK consumes timing, positioning and sizing policy.
 /// Other styling fields are hints owned by custom content. Built-in glass content
 /// honors its own semantic foreground color, defaulting to white.
 public struct BannerProperties {
     public var cornerRadius: Double
-    /// Legacy size hint for custom content. The renderer measures actual content
+    /// Reference canvas when relativeSize is configured: the SDK uniformly
+    /// scales this artwork, never forcing these dimensions onto the screen.
+    /// Otherwise a legacy size hint for custom content. The renderer measures actual content
     /// instead of forcing this frame. Height remains in the manager's internal
     /// offset estimates for compatibility; it no longer controls visible stacking.
     public var frame: CGSize
@@ -42,11 +44,22 @@ public struct BannerProperties {
     /// Measurement accounts for this transform. Prefer native, wrapping content;
     /// explicit scaling also scales text and is intended for legacy artwork.
     /// Positive finite values are honored; other values fall back to 1.
+    /// Reference artwork using relativeSize instead derives a uniform transform
+    /// from its host; renderScale is not applied again in that mode.
     public var renderScale: CGFloat?
     /// Preferred upper bound in host points (default 560). The parent can always
     /// offer less. Does not force short intrinsic content to expand.
     /// This is a content-design cap, independent of device or screen dimensions.
+    /// relativeSize replaces this cap with the requested proportional box.
     public var maximumWidth: CGFloat
+    /// Optional bounding size as fractions of the local host's shorter dimension.
+    /// A valid positive `frame` becomes the artwork's reference canvas: the SDK
+    /// uniformly scales it to fit this box, preserving text, padding and aspect
+    /// ratio. The reference canvas is never a fixed on-screen size.
+    /// Quadrant limits still win. This replaces maximumWidth and renderScale
+    /// for reference artwork; custom content should fill its proposal.
+    /// Invalid fractions fall back to the available quadrant on that axis.
+    public var relativeSize: CGSize? = nil
     /// Whether this banner participates in the vertical pile at its `position`.
     ///
     /// Defaults to `false`: the banner is a **singleton** at its corner — enqueuing

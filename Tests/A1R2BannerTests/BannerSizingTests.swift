@@ -6,6 +6,27 @@ import UIKit
 @testable import A1R2Banner
 
 final class BannerSizingTests: XCTestCase {
+    func testRelativeProposalsRemainBoundedAndHandleInvalidFractions() throws {
+        let host = ProposedViewSize(width: 1920, height: 1080)
+        let relative = BannerSizing.proposal(host: host, at: .topTrailing, stacks: false,
+            relativeSize: CGSize(width: 0.2, height: 0.15))
+        XCTAssertEqual(relative.width, 216)
+        XCTAssertEqual(relative.height, 162)
+        for position in [BannerPosition.topLeading, .topTrailing, .bottomLeading, .bottomTrailing] {
+            for fraction: CGFloat in [0, 0.2, 0.5, 1, 100, -1, .nan, .infinity] {
+                let value = BannerSizing.proposal(host: host, at: position, stacks: false,
+                    relativeSize: CGSize(width: fraction, height: fraction))
+                XCTAssertLessThanOrEqual(try XCTUnwrap(value.width), 920)
+                XCTAssertLessThanOrEqual(try XCTUnwrap(value.height), 500)
+                XCTAssertGreaterThanOrEqual(try XCTUnwrap(value.width), 0)
+                XCTAssertGreaterThanOrEqual(try XCTUnwrap(value.height), 0)
+            }
+        }
+        let pile = BannerSizing.proposal(host: host, at: .bottomTrailing, stacks: true,
+            relativeSize: CGSize(width: 0.2, height: 0.15), consumed: 1000)
+        XCTAssertEqual(pile.height, 40)
+    }
+
     func testFootprintAcrossArbitraryRegionsAndResizing() {
         for width: CGFloat in [0, 1, 12, 44, 120, 240, 360, 560, 800, 1920, 10000, 240, 1] {
             for height: CGFloat in [0, 1, 20, 80, 300, 1200] {

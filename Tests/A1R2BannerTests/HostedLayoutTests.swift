@@ -55,9 +55,13 @@ private struct ProbeBanner: BannerPresentable {
     var stacks = false
     var maximumWidth: CGFloat = 560
     var renderScale: CGFloat? = nil
+    var relativeSize: CGSize? = nil
+    var referenceSize: CGSize = CGSize(width: 0, height: 10)
     var bannerProperties: BannerProperties {
-        BannerProperties(frame: CGSize(width: 0, height: 10), duration: .infinity,
+        var properties = BannerProperties(frame: referenceSize, duration: .infinity,
                          position: position, showAnimation: nil, renderScale: renderScale, stacks: stacks, maximumWidth: maximumWidth)
+        properties.relativeSize = relativeSize
+        return properties
     }
     @ViewBuilder func makeContent() -> some View {
         Group {
@@ -70,6 +74,9 @@ private struct ProbeBanner: BannerPresentable {
             case 5: VStack { Text("Title"); Text(String(repeating: "Details ", count: 30)) }
             case 7: Text("Tall").frame(minHeight: 100)
             case 8: Text("Air and Space (SE)").font(.system(size: 34)).lineLimit(3).padding(20)
+            case 9: Text("Channel name").font(.system(size: 34)).lineLimit(3)
+                    .record("glyph9")
+                    .frame(maxWidth: .infinity, maxHeight: .infinity)
             default: Rectangle().fill(.red).frame(width: 900, height: 80)
             }
         }
@@ -324,6 +331,39 @@ final class HostedLayoutTests: XCTestCase {
             }
         }
         #endif
+    }
+
+    func testRelativeSizeUsesHostFractionsAcrossScalesAndQueueModes() async throws {
+        var textRatio: CGFloat?
+        for size in [CGSize(width: 466, height: 678), CGSize(width: 956, height: 668),
+                     CGSize(width: 1920, height: 1080), CGSize(width: 3840, height: 2160)] {
+            for scale: CGFloat in [0.4, 0.5, 1] {
+                for queued in [false, true] {
+                    let banner = ProbeBanner(kind: 9, renderScale: scale,
+                                             relativeSize: CGSize(width: 0.35, height: 0.15),
+                                             referenceSize: CGSize(width: 380, height: 160))
+                    let manager = BannerManager<ProbeBanner>()
+                    manager.enqueue(banner)
+                    await host(Group {
+                        if queued { Color.clear.bannerOverlay(manager) }
+                        else { BannerView(banner: banner) }
+                    }, size: size)
+                    let content = try XCTUnwrap(frames["content9"])
+                    let region = try XCTUnwrap(frames["host"])
+                    let glyph = try XCTUnwrap(frames["glyph9"])
+                    let width = min(size.width, size.height) * 0.35
+                    XCTAssertEqual(content.width, width, accuracy: 1)
+                    XCTAssertEqual(content.height, width * 160 / 380, accuracy: 1)
+                    XCTAssertEqual(content.maxX, region.maxX - 20, accuracy: 1)
+                    let ratio = glyph.height / content.height
+                    if let textRatio { XCTAssertEqual(ratio, textRatio, accuracy: 0.01) }
+                    else { textRatio = ratio }
+                    XCTAssertGreaterThanOrEqual(content.minX, region.midX)
+                    contained(content, in: region)
+                    manager.clear()
+                }
+            }
+        }
     }
 
     func testScaledShortContentKeepsItsOuterAnchor() async throws {
@@ -747,6 +787,27 @@ final class HostedLayoutTests: XCTestCase {
         }
     }
 
+    func testRelativeSizeResizesAndRotatesWithoutRemounting() async throws {
+        let geometry = ChangingRegion()
+        await host(ResizingProbe(geometry: geometry, proportional: true), size: CGSize(width: 1400, height: 1100))
+        for size in [CGSize(width: 466, height: 678), CGSize(width: 678, height: 466),
+                     CGSize(width: 956, height: 668), CGSize(width: 668, height: 956),
+                     CGSize(width: 120, height: 240), CGSize(width: 466, height: 678)] {
+            geometry.width = size.width
+            geometry.height = size.height
+            try await Task.sleep(for: .milliseconds(80))
+            refreshFrames()
+            let content = try XCTUnwrap(frames["content9"])
+            let region = try XCTUnwrap(frames["region"])
+            let inset = min(20, size.width / 10)
+            let width = min(min(size.width, size.height) * 0.35, max(0, size.width / 2 - 2 * inset))
+            XCTAssertEqual(content.width, width, accuracy: 1)
+            XCTAssertEqual(content.height, width * 160 / 380, accuracy: 1)
+            XCTAssertEqual(content.maxX, region.maxX - inset, accuracy: 1)
+            contained(content, in: region)
+        }
+    }
+
     func testRasterizedBackgroundIsClippedToMeasuredSurface() async throws {
         await host(BannerContentLayout(maximumWidth: 120) {
             Rectangle().fill(.red).frame(width: 900, height: 100)
@@ -794,13 +855,17 @@ final class HostedLayoutTests: XCTestCase {
 @MainActor
 private final class ChangingRegion: ObservableObject {
     @Published var width: CGFloat = 360
+    @Published var height: CGFloat = 400
 }
 
 private struct ResizingProbe: View {
     @ObservedObject var geometry: ChangingRegion
+    var proportional = false
     var body: some View {
-        BannerView(banner: ProbeBanner(kind: 1))
-            .frame(width: geometry.width, height: 400)
+        BannerView(banner: ProbeBanner(kind: proportional ? 9 : 1,
+            relativeSize: proportional ? CGSize(width: 0.35, height: 0.15) : nil,
+            referenceSize: proportional ? CGSize(width: 380, height: 160) : CGSize(width: 0, height: 10)))
+            .frame(width: geometry.width, height: geometry.height)
             .record("region")
     }
 }

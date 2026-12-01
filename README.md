@@ -25,13 +25,13 @@ in with a single line.
 https://github.com/a1r2/A1R2Banner.git
 ```
 
-Choose **Up to Next Minor Version**, starting at **0.1.4**.
+Choose **Up to Next Minor Version**, starting at **0.1.5**.
 
 ### Package.swift
 
 ```swift
 dependencies: [
-    .package(url: "https://github.com/a1r2/A1R2Banner.git", .upToNextMinor(from: "0.1.4")),
+    .package(url: "https://github.com/a1r2/A1R2Banner.git", .upToNextMinor(from: "0.1.5")),
 ],
 targets: [
     .target(
@@ -42,11 +42,20 @@ targets: [
 ]
 ```
 
-The recommended integration is the versioned **0.1.4** release, allowing compatible
+The recommended integration is the versioned **0.1.5** release, allowing compatible
 0.1.x updates. The SDK remains pre-1.0; review migration notes before moving to a
-new minor version. For an exact pin, use `.package(url: ..., exact: "0.1.4")`.
+new minor version. For an exact pin, use `.package(url: ..., exact: "0.1.5")`.
 Consumers intentionally tracking development can use `branch: "main"`, or
 `revision: "<commit-sha>"` for a particular development snapshot.
+
+### 0.1.5 — proportional reference artwork
+
+- Opt into `BannerProperties.relativeSize` to size artwork as percentages of the
+  shorter local host dimension, preserving its aspect ratio during rotation and
+  resizing. The SDK uniformly scales the whole reference canvas, including text
+  and padding; no screen/device lookup or app-side transform is needed.
+- Quadrant bounds and the bottom-right pile exception remain authoritative.
+- Existing intrinsic sizing and scale defaults are unchanged unless opted in.
 
 ### 0.1.4 — width and height quadrants
 
@@ -185,6 +194,35 @@ Banners at different positions are independent. Positions sharing a quadrant can
 ---
 
 ## Host-constrained layout
+
+### Proportional artwork (0.1.5)
+
+Opt into a percentage of the **shorter local host dimension**, so rotating the
+same rectangle does not change the banner's size. Folding, window resizing and
+different display sizes recompute its dimensions automatically. The SDK fits the
+whole reference canvas uniformly, preserving text, padding and aspect ratio:
+
+```swift
+var properties = BannerProperties(
+    frame: CGSize(width: 380, height: 160), // reference artwork, not screen points
+    duration: 5, position: .topTrailing)
+properties.relativeSize = CGSize(width: 0.35, height: 0.15)
+```
+
+The percentages form a bounding box: up to 35% width and 15% height of the
+shorter dimension. The reference aspect ratio and quadrant limits can reduce
+either dimension further. Custom content should fill its proposed reference
+canvas (for example, `.frame(maxWidth: .infinity, maxHeight: .infinity)` before
+its background). The SDK owns the final transform. In this mode, `frame` supplies
+design coordinates only; `maximumWidth` and the legacy device `renderScale` do
+not cap or rescale the resulting percentage size. Without `relativeSize`, current
+intrinsic sizing and explicit/default scale behavior are unchanged.
+
+This API uses the host geometry, not `UIScreen`, device names, orientation checks
+or assumptions about future display hardware. It does not establish support or
+test coverage for platforms outside the package's declared platforms.
+
+### Intrinsic content and bounds
 
 **The host defines the available region. The banner adapts to that region.**
 Attach `.bannerOverlay(manager)` to the container where banners may exist. The

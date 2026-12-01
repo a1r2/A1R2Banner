@@ -17,6 +17,7 @@ import SwiftUI
 /// bounded preferred width and height within its host quadrant. Only a
 /// bottom-trailing pile may extend vertically beyond its quadrant.
 /// Default art scale preserves the original iPhone/iPad proportions.
+/// Relative reference artwork instead scales uniformly with the local host.
 /// Safe-area policy belongs to the host. Honors Reduce Motion and VoiceOver.
 public struct BannerView<Banner: BannerPresentable>: View {
     let banner: Banner
@@ -47,6 +48,8 @@ public struct BannerView<Banner: BannerPresentable>: View {
         BannerRegionLayout(position: banner.bannerProperties.position) {
             BannerPresentation(banner: banner, duration: duration, stackOffset: stackOffset, onMeasure: onMeasure)
                 .layoutValue(key: BannerStacksKey.self, value: banner.bannerProperties.stacks)
+                .layoutValue(key: BannerRelativeSizeKey.self, value: banner.bannerProperties.relativeSize)
+                .layoutValue(key: BannerReferenceSizeKey.self, value: banner.bannerProperties.frame)
         }
         .clipShape(BannerHostBoundary(position: banner.bannerProperties.position, direction: direction,
                                       stacks: banner.bannerProperties.stacks))
@@ -74,8 +77,16 @@ struct BannerPresentation<Banner: BannerPresentable>: View {
     var body: some View {
         BannerTransitionLayout(retainsExitAllocation: !exitCompleted) {
             if showBannerView {
-                BannerContentLayout(maximumWidth: props.maximumWidth, scale: scale) {
-                    banner.makeContent().scaleEffect(scale, anchor: .topLeading)
+                Group {
+                    if props.relativeSize != nil, let reference = BannerSizing.validReference(props.frame) {
+                        GeometryReader { geometry in
+                            let fittedScale = min(geometry.size.width / reference.width,
+                                                  geometry.size.height / reference.height)
+                            artwork(scale: fittedScale.isFinite && fittedScale > 0 ? fittedScale : 1)
+                        }
+                    } else {
+                        artwork(scale: scale)
+                    }
                 }
                 .clipped()
                 .contentShape(Rectangle())
@@ -103,6 +114,13 @@ struct BannerPresentation<Banner: BannerPresentable>: View {
     }
 
     private var scale: CGFloat { BannerSizing.renderScale(props.renderScale) }
+
+    private func artwork(scale: CGFloat) -> some View {
+        BannerContentLayout(maximumWidth: props.relativeSize == nil ? props.maximumWidth : .greatestFiniteMagnitude,
+                            scale: scale, fillsProposal: props.relativeSize != nil) {
+            banner.makeContent().scaleEffect(scale, anchor: .topLeading)
+        }
+    }
 
     private func showBanner() {
         let animation = reduceMotion ? nil : props.showAnimation
