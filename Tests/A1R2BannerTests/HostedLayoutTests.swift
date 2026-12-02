@@ -225,7 +225,8 @@ final class HostedLayoutTests: XCTestCase {
         for width: CGFloat in [180, 440, 1240] {
             var rowHeight: CGFloat?
             for message in ["Short", String(repeating: "Long metadata that must fit. ", count: 12),
-                            "日本語のメタデータ · العربية · " + String(repeating: "W", count: 120)] {
+                            "日本語のメタデータ · العربية · " + String(repeating: "W", count: 120),
+                            "Item title\nFirst error detail\r\nLast error detail"] {
                 await host(BannerContentLayout(maximumWidth: .greatestFiniteMagnitude) {
                     BannerPileText(message, fontSize: 26)
                         .foregroundStyle(.white).background(.blue).record("pileText")
@@ -704,6 +705,37 @@ final class HostedLayoutTests: XCTestCase {
         try? await Task.sleep(for: .milliseconds(60))
         XCTAssertEqual(TapObservation.hits, 1)
         XCTAssertEqual(backgroundHits, 3, "removing the last banner releases its interaction region")
+    }
+
+    func testWideBottomTrailingPileReceivesHitsAcrossFormerMidpoint() async throws {
+        for rtl in [false, true] {
+            var backgroundHits = 0
+            TapObservation.hits = 0
+            let manager = BannerManager<TapBanner>()
+            manager.enqueue(TapBanner(position: .bottomTrailing, stacks: true))
+            await host(Color.green.onTapGesture { backgroundHits += 1 }.bannerOverlay(manager)
+                .environment(\.layoutDirection, rtl ? .rightToLeft : .leftToRight),
+                size: CGSize(width: 360, height: 300))
+            try await Task.sleep(for: .milliseconds(1100))
+            let window = try XCTUnwrap(window)
+            func click(_ x: CGFloat) {
+                for type: NSEvent.EventType in [.leftMouseDown, .leftMouseUp] {
+                    window.sendEvent(NSEvent.mouseEvent(with: type,
+                        location: CGPoint(x: x, y: 40), modifierFlags: [],
+                        timestamp: ProcessInfo.processInfo.systemUptime, windowNumber: window.windowNumber,
+                        context: nil, eventNumber: 1, clickCount: 1,
+                        pressure: type == .leftMouseDown ? 1 : 0)!)
+                }
+            }
+            click(rtl ? 210 : 150)
+            try await Task.sleep(for: .milliseconds(60))
+            XCTAssertEqual(TapObservation.hits, 1, "the newly exposed width must receive hits")
+            click(rtl ? 280 : 80)
+            try await Task.sleep(for: .milliseconds(60))
+            XCTAssertEqual(TapObservation.hits, 1)
+            XCTAssertEqual(backgroundHits, 1, "space outside the two-thirds region must pass through")
+            manager.clear()
+        }
     }
 
     func testStackInteractionRegionsTrackRemoval() async throws {

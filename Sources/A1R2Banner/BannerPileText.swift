@@ -31,7 +31,10 @@ public struct BannerPileText: View {
     private let contentPadding: CGFloat
 
     public init(_ text: String, fontSize: CGFloat = 17, contentPadding: CGFloat = 20) {
-        self.text = text
+        // Error descriptions often include explicit title/detail line breaks.
+        // Treat them as wrapping opportunities so later details stay in the
+        // same fitted two-line message instead of being hidden by the limit.
+        self.text = text.split(whereSeparator: \.isNewline).joined(separator: " ")
         self.fontSize = fontSize.isFinite && fontSize > 0 ? fontSize : 17
         self.contentPadding = contentPadding.isFinite ? max(0, contentPadding) : 20
     }

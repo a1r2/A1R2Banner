@@ -6,6 +6,28 @@ import UIKit
 @testable import A1R2Banner
 
 final class BannerSizingTests: XCTestCase {
+    func testOnlyBottomTrailingPilesUseTwoThirdsForMeasurementDrawingAndHits() throws {
+        let host = ProposedViewSize(width: 1920, height: 1080)
+        for position: BannerPosition in [.topLeading, .topCenter, .topTrailing, .bottomLeading, .bottomCenter, .bottomTrailing] {
+            for stacks in [false, true] {
+                let wide = position == .bottomTrailing && stacks
+                let proposal = BannerSizing.proposal(host: host, at: position, stacks: stacks, relativeSize: nil)
+                XCTAssertEqual(proposal.width, wide ? 1240 : 920)
+                for direction: LayoutDirection in [.leftToRight, .rightToLeft] {
+                    let bounds = BannerSizing.drawingBounds(CGRect(x: 10, y: 20, width: 1920, height: 1080),
+                        at: position, direction: direction, stacks: stacks)
+                    XCTAssertEqual(bounds.width, wide ? 1280 : 960)
+                    XCTAssertGreaterThanOrEqual(bounds.minX, 10)
+                    XCTAssertLessThanOrEqual(bounds.maxX, 1930)
+                    if wide {
+                        XCTAssertEqual(bounds.minX, direction == .leftToRight ? 650 : 10)
+                        XCTAssertEqual(bounds.height, 1080)
+                    }
+                }
+            }
+        }
+    }
+
     func testSharedViewportSeparatesSizingFromPlacementAndDefaultScale() throws {
         let viewport = CGSize(width: 956, height: 440)
         let target = BannerSizing.proposal(host: ProposedViewSize(width: 956, height: 300),

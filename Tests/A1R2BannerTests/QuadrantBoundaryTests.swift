@@ -81,8 +81,12 @@ extension PresentationSemanticsTests {
                 try await Task.sleep(for: .milliseconds(200))
                 let upper = try XCTUnwrap(capture("quadrant-pile-\(position)-\(rtl)", blue: true))
                 let left = (position != .bottomTrailing) != rtl
-                if left { XCTAssertLessThanOrEqual(upper.maxX, 180) }
-                else { XCTAssertGreaterThanOrEqual(upper.minX, 180) }
+                let allocation: CGFloat = position == .bottomTrailing ? 240 : 180
+                if left { XCTAssertLessThanOrEqual(upper.maxX, allocation) }
+                else { XCTAssertGreaterThanOrEqual(upper.minX, 360 - allocation) }
+                if position == .bottomTrailing {
+                    XCTAssertEqual(upper.width, 200, accuracy: 1)
+                }
                 if position == .bottomTrailing { XCTAssertLessThan(upper.minY, 150) }
                 else { XCTAssertGreaterThanOrEqual(upper.minY, 150) }
                 manager.clear()

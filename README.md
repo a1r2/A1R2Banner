@@ -25,13 +25,13 @@ in with a single line.
 https://github.com/a1r2/A1R2Banner.git
 ```
 
-Choose **Up to Next Minor Version**, starting at **0.1.7**.
+Choose **Up to Next Minor Version**, starting at **0.1.8**.
 
 ### Package.swift
 
 ```swift
 dependencies: [
-    .package(url: "https://github.com/a1r2/A1R2Banner.git", .upToNextMinor(from: "0.1.7")),
+    .package(url: "https://github.com/a1r2/A1R2Banner.git", .upToNextMinor(from: "0.1.8")),
 ],
 targets: [
     .target(
@@ -42,11 +42,19 @@ targets: [
 ]
 ```
 
-The recommended integration is the versioned **0.1.7** release, allowing compatible
+The recommended integration is the versioned **0.1.8** release, allowing compatible
 0.1.x updates. The SDK remains pre-1.0; review migration notes before moving to a
-new minor version. For an exact pin, use `.package(url: ..., exact: "0.1.7")`.
+new minor version. For an exact pin, use `.package(url: ..., exact: "0.1.8")`.
 Consumers intentionally tracking development can use `branch: "main"`, or
 `revision: "<commit-sha>"` for a particular development snapshot.
+
+### 0.1.8 — wider bottom-trailing piles
+
+- Bottom-trailing stacked banners can use two-thirds of the local host width,
+  with matching measurement, drawing and hit bounds in both layout directions.
+  All other positions and bottom-trailing singletons retain half-width bounds.
+- BannerPileText folds explicit line breaks into spaces, preserving later error
+  details inside the fitted two-line message. Uniform row heights remain.
 
 ### 0.1.7 — compact two-line text piles
 
@@ -222,7 +230,7 @@ below.
 |---|---|
 | Default (`stacks: false`) | **Singleton** — a new banner replaces whatever is at its position, inside its assigned quadrant. |
 | **Top** anchors (`.topLeading` / `.topTrailing` / `.topCenter`) | **Never pile**, even with `stacks: true` — a top pile would climb into the status bar / Island. Always singleton. |
-| **Bottom** anchors + `stacks: true` | Pile upward using measured heights plus `BannerManager(stackGap:)`. Only `.bottomTrailing` can grow beyond the height midpoint; other piles remain clipped to their quadrant. All piles retain half-host width. |
+| **Bottom** anchors + `stacks: true` | Pile upward using measured heights plus `BannerManager(stackGap:)`. Only `.bottomTrailing` can grow beyond the height midpoint; other piles remain clipped to their quadrant. Bottom-trailing piles use two-thirds of the host width; other piles retain half-host width. |
 
 Banners at different positions are independent. Positions sharing a quadrant can overlap; they never reserve rows for one another.
 
@@ -297,12 +305,12 @@ bounds or orientation checks. Default custom-art scaling preserves the original 
   banner types can override this independently of platform.
   The cap is a notification readability/design preference, not a device preset:
   it limits line length on very wide hosts while preserving intrinsic short content.
-- Every position stays inside its half-width and half-height quadrant, including
+- Except for bottom-trailing piles, positions stay inside their half-width and half-height quadrant, including
   drawing, animation and interaction. Top positions use the upper half and bottom
   positions the lower half. Leading/trailing choose the horizontal side; center
   positions are centered within the leading half. Decorative margins are preserved.
 - Only the bottom-trailing pile (`stacks: true`) can use the full height while
-  retaining half width. A bottom-trailing singleton stays in the lower quadrant.
+  using two-thirds of the host width. A bottom-trailing singleton stays in the lower quadrant.
   Other piles clip at their quadrant boundary instead of crossing the midpoint.
 - Text wraps/truncates within the scaled content proposal. Bottom stacks use
   measured heights, including changes due to wrapping or Dynamic Type.
@@ -460,7 +468,8 @@ interactive visual effect. The host owns tvOS safe/overscan margins; unlike the
 old renderer, the SDK does not escape that region. Full physical remote, pointer,
 VoiceOver and Reduce Motion preference testing still require interactive testing.
 
-Every banner receives half the host width and half its height minus decorative
+Every banner receives half the host width (two-thirds for a bottom-trailing pile)
+and half its height minus decorative
 margins, further bounded by `maximumWidth`. Bottom-trailing piles alone receive
 full host height. Height changes never create shared rows across anchors.
 The same bounds clip drawing and interaction; raw views rendered outside

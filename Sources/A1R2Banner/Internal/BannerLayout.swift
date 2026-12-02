@@ -30,11 +30,15 @@ enum BannerSizing {
         #endif
     }
 
-    /// Every slot owns one horizontal half. Center positions are centered
-    /// inside the semantic leading half, as selected by the owner.
-    static func contentWidth(_ hostWidth: CGFloat, at _: BannerPosition) -> CGFloat {
+    /// Bottom-trailing piles use two-thirds of the host; other positions keep
+    /// their horizontal half. Measurement, clipping and interaction agree.
+    static func widthFraction(at position: BannerPosition, stacks: Bool) -> CGFloat {
+        position == .bottomTrailing && stacks ? 2.0 / 3.0 : 0.5
+    }
+
+    static func contentWidth(_ hostWidth: CGFloat, at position: BannerPosition, stacks: Bool = false) -> CGFloat {
         let width = dimension(hostWidth, fallback: 0)
-        return max(0, width / 2 - 2 * inset(width))
+        return max(0, width * widthFraction(at: position, stacks: stacks) - 2 * inset(width))
     }
 
     static func allowsVerticalPile(at position: BannerPosition, stacks: Bool) -> Bool {
@@ -48,15 +52,16 @@ enum BannerSizing {
     }
 
     /// Permanent drawing/interaction bounds. Only a bottom-trailing pile can
-    /// extend vertically into the upper half; its width is still restricted.
+    /// extend vertically into the upper half and horizontally to two-thirds.
     static func drawingBounds(_ bounds: CGRect, at position: BannerPosition,
                               direction: LayoutDirection, stacks: Bool = false) -> CGRect {
         let leading = position != .topTrailing && position != .bottomTrailing
         let left = leading == (direction == .leftToRight)
         let height = allowsVerticalPile(at: position, stacks: stacks) ? bounds.height : bounds.height / 2
-        return CGRect(x: left ? bounds.minX : bounds.midX,
+        let width = bounds.width * widthFraction(at: position, stacks: stacks)
+        return CGRect(x: left ? bounds.minX : bounds.maxX - width,
                       y: position.isTopAnchored ? bounds.minY : bounds.maxY - height,
-                      width: bounds.width / 2, height: height)
+                      width: width, height: height)
     }
 
     static func limit(_ proposal: ProposedViewSize, maximumWidth: CGFloat) -> CGSize {
@@ -77,7 +82,7 @@ enum BannerSizing {
                          viewport: CGSize? = nil, consumed: CGFloat = 0) -> ProposedViewSize {
         let width = dimension(host.width, fallback: 0)
         let height = host.height.map { dimension($0, fallback: 0) }
-        let availableWidth = contentWidth(width, at: position)
+        let availableWidth = contentWidth(width, at: position, stacks: stacks)
         let availableHeight = height.map {
             max(0, contentHeight($0, at: position, stacks: stacks) - dimension(consumed, fallback: 0))
         }
@@ -152,7 +157,7 @@ struct BannerReferenceSizeKey: LayoutValueKey {
 
 /// Measured placement only. Subviews remain in enqueue order for drawing, while
 /// each bottom position accumulates its own actual content heights. Each banner
-/// receives a quadrant proposal, except for bottom-trailing vertical piles.
+/// receives a quadrant proposal, except for the wider bottom-trailing vertical piles.
 struct BannerRegionLayout: Layout {
     var position: BannerPosition? = nil
     var spacing: CGFloat = 16

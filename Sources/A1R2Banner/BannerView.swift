@@ -15,7 +15,8 @@ import SwiftUI
 ///
 /// The host defines the usable region. Content is measured inside it, with a
 /// bounded preferred width and height within its host quadrant. Only a
-/// bottom-trailing pile may extend vertically beyond its quadrant.
+/// bottom-trailing pile may extend vertically beyond its quadrant and use
+/// two-thirds of the host width.
 /// Default art scale preserves the original iPhone/iPad proportions.
 /// Relative reference artwork instead scales uniformly with the local host.
 /// Safe-area policy belongs to the host. Honors Reduce Motion and VoiceOver.
