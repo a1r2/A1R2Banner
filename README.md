@@ -25,13 +25,13 @@ in with a single line.
 https://github.com/a1r2/A1R2Banner.git
 ```
 
-Choose **Up to Next Minor Version**, starting at **0.1.6**.
+Choose **Up to Next Minor Version**, starting at **0.1.7**.
 
 ### Package.swift
 
 ```swift
 dependencies: [
-    .package(url: "https://github.com/a1r2/A1R2Banner.git", .upToNextMinor(from: "0.1.6")),
+    .package(url: "https://github.com/a1r2/A1R2Banner.git", .upToNextMinor(from: "0.1.7")),
 ],
 targets: [
     .target(
@@ -42,11 +42,35 @@ targets: [
 ]
 ```
 
-The recommended integration is the versioned **0.1.6** release, allowing compatible
+The recommended integration is the versioned **0.1.7** release, allowing compatible
 0.1.x updates. The SDK remains pre-1.0; review migration notes before moving to a
-new minor version. For an exact pin, use `.package(url: ..., exact: "0.1.6")`.
+new minor version. For an exact pin, use `.package(url: ..., exact: "0.1.7")`.
 Consumers intentionally tracking development can use `branch: "main"`, or
 `revision: "<commit-sha>"` for a particular development snapshot.
+
+### 0.1.7 — compact two-line text piles
+
+- New opt-in `BannerPileText` owns two-line text fitting, full proposed width,
+  padding and uniform row heights. It reduces the font only after using the
+  available width, keeping complete messages in compact piles.
+- Apps supply text, base font size, colors and background. They no longer need
+  their own line-limit, font-shrinking, text-height or width-fitting implementation.
+- Configure `stacks: true, maximumWidth: .greatestFiniteMagnitude` to let the
+  renderer offer its entire quadrant. Existing midpoint bounds, measured reflow,
+  artwork scaling and other content views are unchanged.
+
+```swift
+func makeContent() -> some View {
+    BannerPileText(message, fontSize: 26)
+        .foregroundStyle(.white)
+        .background(.blue, in: RoundedRectangle(cornerRadius: 25))
+}
+```
+
+`BannerPileText` reserves two lines at the base size plus 20-point content
+padding by default. Extremely long messages may require very small text to
+honor that limit. It is an additive content option, not a global change to
+custom views or `GlassBanner`.
 
 ### 0.1.6 — shared viewport proportions
 

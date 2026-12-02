@@ -221,6 +221,30 @@ final class HostedLayoutTests: XCTestCase {
         }
     }
 
+    func testPileTextUsesAvailableWidthAndUniformTwoLineAllocation() async throws {
+        for width: CGFloat in [180, 440, 1240] {
+            var rowHeight: CGFloat?
+            for message in ["Short", String(repeating: "Long metadata that must fit. ", count: 12),
+                            "日本語のメタデータ · العربية · " + String(repeating: "W", count: 120)] {
+                await host(BannerContentLayout(maximumWidth: .greatestFiniteMagnitude) {
+                    BannerPileText(message, fontSize: 26)
+                        .foregroundStyle(.white).background(.blue).record("pileText")
+                }.record("pileSurface"), size: CGSize(width: width, height: 180))
+                let surface = try XCTUnwrap(frames["pileSurface"])
+                let content = try XCTUnwrap(frames["pileText"])
+                XCTAssertEqual(surface.width, width, accuracy: 1)
+                XCTAssertEqual(content.width, width, accuracy: 1)
+                XCTAssertEqual(surface.height, content.height, accuracy: 1)
+                XCTAssertGreaterThan(surface.height, 80)
+                XCTAssertLessThan(surface.height, 120)
+                if let rowHeight {
+                    XCTAssertEqual(surface.height, rowHeight, accuracy: 1,
+                                   "long text must fit without changing pile row allocation")
+                } else { rowHeight = surface.height }
+            }
+        }
+    }
+
     func testGlassTextWrappingDynamicTypeAndRTL() async throws {
         for width: CGFloat in [120, 240, 360, 800] {
             for rtl in [false, true] {
