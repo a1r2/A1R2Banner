@@ -6,6 +6,16 @@ import UIKit
 @testable import A1R2Banner
 
 final class BannerSizingTests: XCTestCase {
+    func testPileTextFallbackForBlankAndIllegiblyLongContent() {
+        let fallback = "An error occurred. Please try again."
+        for input in ["", " \n\t", "\u{200B}\u{FEFF}", "\u{0000}", String(repeating: "Long failure details ", count: 500)] {
+            XCTAssertEqual(BannerPileTextContent.displayText(input, fallback: fallback, width: 400, fontSize: 26), fallback)
+        }
+        for input in ["Source unavailable", "日本語", "العربية", "⚠️"] {
+            XCTAssertEqual(BannerPileTextContent.displayText(input, fallback: fallback, width: 400, fontSize: 26), input)
+        }
+    }
+
     func testOnlyBottomTrailingPilesUseTwoThirdsForMeasurementDrawingAndHits() throws {
         let host = ProposedViewSize(width: 1920, height: 1080)
         for position: BannerPosition in [.topLeading, .topCenter, .topTrailing, .bottomLeading, .bottomCenter, .bottomTrailing] {

@@ -25,13 +25,13 @@ in with a single line.
 https://github.com/a1r2/A1R2Banner.git
 ```
 
-Choose **Up to Next Minor Version**, starting at **0.1.8**.
+Choose **Up to Next Minor Version**, starting at **0.1.9**.
 
 ### Package.swift
 
 ```swift
 dependencies: [
-    .package(url: "https://github.com/a1r2/A1R2Banner.git", .upToNextMinor(from: "0.1.8")),
+    .package(url: "https://github.com/a1r2/A1R2Banner.git", .upToNextMinor(from: "0.1.9")),
 ],
 targets: [
     .target(
@@ -42,11 +42,20 @@ targets: [
 ]
 ```
 
-The recommended integration is the versioned **0.1.8** release, allowing compatible
+The recommended integration is the versioned **0.1.9** release, allowing compatible
 0.1.x updates. The SDK remains pre-1.0; review migration notes before moving to a
-new minor version. For an exact pin, use `.package(url: ..., exact: "0.1.8")`.
+new minor version. For an exact pin, use `.package(url: ..., exact: "0.1.9")`.
 Consumers intentionally tracking development can use `branch: "main"`, or
 `revision: "<commit-sha>"` for a particular development snapshot.
+
+### 0.1.9 — readable fallback text
+
+- BannerPileText adds an opt-in, caller-localized `fallbackText` initializer.
+  Blank/invisible input or text that cannot fit two lines at half the base font
+  size uses that fallback instead of drawing an empty or effectively invisible row.
+- Fitting decisions and measurements remain inside the SDK using local geometry.
+  Hosts supply the semantic fallback in their supported languages. Existing
+  initializers, two-thirds pile bounds, row heights and animation behavior remain.
 
 ### 0.1.8 — wider bottom-trailing piles
 

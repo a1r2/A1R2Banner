@@ -29,6 +29,7 @@ public struct BannerPileText: View {
     private let text: String
     private let fontSize: CGFloat
     private let contentPadding: CGFloat
+    private let fallbackText: String?
 
     public init(_ text: String, fontSize: CGFloat = 17, contentPadding: CGFloat = 20) {
         // Error descriptions often include explicit title/detail line breaks.
@@ -37,17 +38,43 @@ public struct BannerPileText: View {
         self.text = text.split(whereSeparator: \.isNewline).joined(separator: " ")
         self.fontSize = fontSize.isFinite && fontSize > 0 ? fontSize : 17
         self.contentPadding = contentPadding.isFinite ? max(0, contentPadding) : 20
+        self.fallbackText = nil
+    }
+
+    /// A caller-localized fallback for blank content or a message that would
+    /// need less than half the base font size to fit. Existing initializers keep
+    /// their original fitting policy. Error semantics/localization stay with the host.
+    public init(_ text: String, fontSize: CGFloat = 17, contentPadding: CGFloat = 20,
+                fallbackText: String) {
+        self.text = text.split(whereSeparator: \.isNewline).joined(separator: " ")
+        self.fontSize = fontSize.isFinite && fontSize > 0 ? fontSize : 17
+        self.contentPadding = contentPadding.isFinite ? max(0, contentPadding) : 20
+        self.fallbackText = BannerPileTextContent.isBlank(fallbackText) ? nil : fallbackText
     }
 
     public var body: some View {
-        Text(text)
-            .font(.system(size: fontSize))
-            .lineLimit(2)
-            .minimumScaleFactor(0.01)
-            .multilineTextAlignment(.center)
-            .frame(maxWidth: .infinity)
+        Group {
+            if let fallbackText {
+                GeometryReader { geometry in
+                    fittedText(BannerPileTextContent.displayText(text, fallback: fallbackText,
+                        width: geometry.size.width, fontSize: fontSize), minimumScale: 0.5)
+                        .frame(maxWidth: .infinity, maxHeight: .infinity)
+                }
+            } else {
+                fittedText(text, minimumScale: 0.01)
+                    .frame(maxWidth: .infinity)
+            }
+        }
             .frame(height: lineHeight * 2)
             .padding(contentPadding)
+    }
+
+    private func fittedText(_ message: String, minimumScale: CGFloat) -> some View {
+        Text(message)
+            .font(.system(size: fontSize))
+            .lineLimit(2)
+            .minimumScaleFactor(minimumScale)
+            .multilineTextAlignment(.center)
     }
 
     private var lineHeight: CGFloat {
@@ -56,5 +83,34 @@ public struct BannerPileText: View {
         #else
         UIFont.systemFont(ofSize: fontSize).lineHeight
         #endif
+    }
+}
+
+/// Pure content selection under the renderer's local width proposal. Keeping
+/// this in the SDK prevents client-side text measurements and fitting workarounds.
+enum BannerPileTextContent {
+    static func isBlank(_ text: String) -> Bool {
+        text.unicodeScalars.allSatisfy {
+            CharacterSet.whitespacesAndNewlines.contains($0)
+                || CharacterSet.controlCharacters.contains($0)
+                || $0.properties.generalCategory == .format
+        }
+    }
+
+    static func displayText(_ text: String, fallback: String, width: CGFloat, fontSize: CGFloat) -> String {
+        guard !isBlank(text), width.isFinite, width > 0 else { return fallback }
+        let minimumSize = fontSize * 0.5
+        #if os(macOS)
+        let font = NSFont.systemFont(ofSize: minimumSize)
+        let lineHeight = NSLayoutManager().defaultLineHeight(for: font)
+        #else
+        let font = UIFont.systemFont(ofSize: minimumSize)
+        let lineHeight = font.lineHeight
+        #endif
+        let required = (text as NSString).boundingRect(
+            with: CGSize(width: width, height: .greatestFiniteMagnitude),
+            options: [.usesLineFragmentOrigin, .usesFontLeading],
+            attributes: [.font: font], context: nil)
+        return required.height <= lineHeight * 2 + 0.5 ? text : fallback
     }
 }
