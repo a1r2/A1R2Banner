@@ -151,6 +151,8 @@
 				<string>NO</string>
 				<key>CODE_SIGNING_ALLOWED</key>
 				<string>NO</string>
+				<key>CURRENT_PROJECT_VERSION</key>
+				<string>1</string>
 				<key>ENABLE_TESTABILITY</key>
 				<string>YES</string>
 				<key>GENERATE_INFOPLIST_FILE</key>
@@ -161,6 +163,8 @@
 				<string>26.0</string>
 				<key>LD_RUNPATH_SEARCH_PATHS</key>
 				<string>$(inherited) @executable_path/Frameworks @loader_path/Frameworks</string>
+				<key>MARKETING_VERSION</key>
+				<string>0.1.10</string>
 				<key>ONLY_ACTIVE_ARCH</key>
 				<string>YES</string>
 				<key>PRODUCT_BUNDLE_IDENTIFIER</key>
@@ -193,6 +197,8 @@
 				<string>NO</string>
 				<key>CODE_SIGNING_ALLOWED</key>
 				<string>NO</string>
+				<key>CURRENT_PROJECT_VERSION</key>
+				<string>1</string>
 				<key>ENABLE_TESTABILITY</key>
 				<string>YES</string>
 				<key>GENERATE_INFOPLIST_FILE</key>
@@ -203,6 +209,8 @@
 				<string>26.0</string>
 				<key>LD_RUNPATH_SEARCH_PATHS</key>
 				<string>$(inherited) @executable_path/Frameworks @loader_path/Frameworks</string>
+				<key>MARKETING_VERSION</key>
+				<string>0.1.10</string>
 				<key>ONLY_ACTIVE_ARCH</key>
 				<string>YES</string>
 				<key>PRODUCT_BUNDLE_IDENTIFIER</key>

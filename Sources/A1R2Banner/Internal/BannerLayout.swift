@@ -54,12 +54,13 @@ enum BannerSizing {
     /// Permanent drawing/interaction bounds. Only a bottom-trailing pile can
     /// extend vertically into the upper half and horizontally to two-thirds.
     static func drawingBounds(_ bounds: CGRect, at position: BannerPosition,
-                              direction: LayoutDirection, stacks: Bool = false) -> CGRect {
+                              direction: LayoutDirection, stacks: Bool = false, centersInHost: Bool = false) -> CGRect {
         let leading = position != .topTrailing && position != .bottomTrailing
         let left = leading == (direction == .leftToRight)
         let height = allowsVerticalPile(at: position, stacks: stacks) ? bounds.height : bounds.height / 2
         let width = bounds.width * widthFraction(at: position, stacks: stacks)
-        return CGRect(x: left ? bounds.minX : bounds.maxX - width,
+        let x = centersInHost ? bounds.midX - width / 2 : (left ? bounds.minX : bounds.maxX - width)
+        return CGRect(x: x,
                       y: position.isTopAnchored ? bounds.minY : bounds.maxY - height,
                       width: width, height: height)
     }
@@ -162,6 +163,7 @@ struct BannerRegionLayout: Layout {
     var position: BannerPosition? = nil
     var spacing: CGFloat = 16
     var viewport: CGSize? = nil
+    var centersInHost = false
 
     func sizeThatFits(proposal: ProposedViewSize, subviews: Subviews, cache: inout ()) -> CGSize {
         let idealWidth = subviews.map { $0.sizeThatFits(.unspecified).width }.max() ?? 0
@@ -200,7 +202,8 @@ struct BannerRegionLayout: Layout {
             switch anchor {
             case .topLeading, .bottomLeading: x = region.minX
             case .topTrailing, .bottomTrailing: x = region.maxX - size.width
-            case .topCenter, .bottomCenter: x = bounds.minX + bounds.width / 4 - size.width / 2
+            case .topCenter, .bottomCenter:
+                x = bounds.minX + bounds.width * (centersInHost ? 0.5 : 0.25) - size.width / 2
             }
             let y = anchor.isTopAnchored ? region.minY : region.maxY - consumed - size.height
             view.place(at: CGPoint(x: x, y: y), anchor: .topLeading, proposal: available)
@@ -225,6 +228,7 @@ struct BannerHitAnchors: PreferenceKey {
 struct BannerHostHits: ViewModifier {
     var position: BannerPosition = .topCenter
     var stacks = false
+    var centersInHost = false
     @Environment(\.layoutDirection) private var direction
     @State private var rects: [CGRect] = []
     func body(content: Content) -> some View {
@@ -233,7 +237,7 @@ struct BannerHostHits: ViewModifier {
                 Color.clear
                     .onGeometryChange(for: [CGRect].self) { geometry in
                         let boundary = BannerSizing.drawingBounds(CGRect(origin: .zero, size: geometry.size),
-                                                                 at: position, direction: direction, stacks: stacks)
+                                                                 at: position, direction: direction, stacks: stacks, centersInHost: centersInHost)
                         return anchors.compactMap {
                             let rect = geometry[$0.bounds].intersection(boundary)
                             return rect.isNull || rect.isEmpty ? nil : rect
@@ -254,8 +258,9 @@ struct BannerHostBoundary: Shape {
     var position: BannerPosition
     var direction: LayoutDirection
     var stacks = false
+    var centersInHost = false
     func path(in bounds: CGRect) -> Path {
-        Path { $0.addRect(BannerSizing.drawingBounds(bounds, at: position, direction: direction, stacks: stacks)) }
+        Path { $0.addRect(BannerSizing.drawingBounds(bounds, at: position, direction: direction, stacks: stacks, centersInHost: centersInHost)) }
     }
 }
 

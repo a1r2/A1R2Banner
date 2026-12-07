@@ -7,13 +7,18 @@ enum DemoBanner: Hashable, BannerPresentable {
     case details(title: String, group: String, source: String)
     case favoritesHint
     case playbackError(String)
+    case glass
 
     private static let fallback = "An error occurred. Please try again."
     private static let favoritesMessage = "Press and hold a favorite to edit it."
     private static let bannerFont: CGFloat = 26
+    private static let glassNotice = GlassBanner(title: "Added to your favorites",
+        subtitle: "North Coast Live", systemImage: "star.fill", tint: .mint, duration: 4)
 
     var bannerProperties: BannerProperties {
         switch self {
+        case .glass: return Self.glassNotice.bannerProperties
+
         case .channel(let title):
             var props = BannerProperties(
                 frame: CGSize(width: 380, height: 160), duration: 4, position: .topTrailing,
@@ -60,6 +65,9 @@ enum DemoBanner: Hashable, BannerPresentable {
         let props = bannerProperties
         Group {
             switch self {
+            case .glass:
+                Self.glassNotice.makeContent()
+
             case .channel(let title):
                 Text(title)
                     .font(.system(size: 34))
@@ -92,6 +100,7 @@ enum DemoBanner: Hashable, BannerPresentable {
             }
         }
         .foregroundStyle(props.textColor)
-        .background(props.fillColor.opacity(props.opacity), in: RoundedRectangle(cornerRadius: props.cornerRadius))
+        .background(self == .glass ? .clear : props.fillColor.opacity(props.opacity),
+                    in: RoundedRectangle(cornerRadius: props.cornerRadius))
     }
 }

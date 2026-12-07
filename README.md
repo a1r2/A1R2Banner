@@ -27,13 +27,13 @@ in with a single line.
 https://github.com/a1r2/A1R2Banner.git
 ```
 
-Choose **Up to Next Minor Version**, starting at **0.1.9**.
+Choose **Up to Next Minor Version**, starting at **0.1.10**.
 
 ### Package.swift
 
 ```swift
 dependencies: [
-    .package(url: "https://github.com/a1r2/A1R2Banner.git", .upToNextMinor(from: "0.1.9")),
+    .package(url: "https://github.com/a1r2/A1R2Banner.git", .upToNextMinor(from: "0.1.10")),
 ],
 targets: [
     .target(
@@ -44,11 +44,20 @@ targets: [
 ]
 ```
 
-The recommended integration is the versioned **0.1.9** release, allowing compatible
+The recommended integration is the versioned **0.1.10** release, allowing compatible
 0.1.x updates. The SDK remains pre-1.0; review migration notes before moving to a
-new minor version. For an exact pin, use `.package(url: ..., exact: "0.1.9")`.
+new minor version. For an exact pin, use `.package(url: ..., exact: "0.1.10")`.
 Consumers intentionally tracking development can use `branch: "main"`, or
 `revision: "<commit-sha>"` for a particular development snapshot.
+
+### 0.1.10 — steady error piles and centered Liquid Glass
+
+- Full-width bottom-trailing error rows slide in without spring overshoot clipping
+  the inner edge. Two-thirds sizing and measured pile spacing are unchanged.
+- The built-in GlassBanner defaults to the true top midpoint of its host.
+  Explicit corner placement and custom banners' legacy center slots are unchanged.
+- Playback Lab includes a dedicated Liquid Glass scene alongside the error,
+  channel, and favorites scenarios.
 
 ### 0.1.9 — readable fallback text
 
@@ -195,7 +204,8 @@ struct ContentView: View {
 
 `GlassBanner` renders a real Liquid Glass capsule that morphs open from the top
 (Dynamic-Island style on iPhone) and refracts what's behind it. It anchors at
-`.topCenter` and is a singleton — a newer one replaces the current.
+its host's true top midpoint by default. This is a singleton; a newer one
+replaces the current. Pass an explicit corner position to place it elsewhere.
 
 ### 2 — Bring your own banner type
 
@@ -319,7 +329,9 @@ bounds or orientation checks. Default custom-art scaling preserves the original 
 - Except for bottom-trailing piles, positions stay inside their half-width and half-height quadrant, including
   drawing, animation and interaction. Top positions use the upper half and bottom
   positions the lower half. Leading/trailing choose the horizontal side; center
-  positions are centered within the leading half. Decorative margins are preserved.
+  positions are centered within the leading half for custom banners. The built-in
+  GlassBanner instead centers its half-width region on the host midpoint by default.
+  Decorative margins are preserved.
 - Only the bottom-trailing pile (`stacks: true`) can use the full height while
   using two-thirds of the host width. A bottom-trailing singleton stays in the lower quadrant.
   When a pile slides in from the trailing edge, spring motion cannot carry a row
@@ -441,7 +453,7 @@ a simulator. The app uses the Swift package from the same checkout.
 If you add or rename Starter or hosted test sources, regenerate the tracked
 project from the repo root with `python3 Validation/generate-project.py Starter`.
 
-### Try the three scenes
+### Try the six scenes
 
 | Scene | What to watch for |
 | --- | --- |
@@ -449,7 +461,8 @@ project from the repo root with `python3 Validation/generate-project.py Starter`
 | **Try unavailable channel** | Each attempt marks one fictional channel unavailable and posts its error inside the screen's bottom-right corner. Tap it three times to see distinct errors pile upward, then watch older rows expire and the survivors reflow. |
 | **Try an unreadable error** | A deliberately oversized diagnostic becomes “An error occurred. Please try again.” The host provides the fallback and the SDK decides when to use it. |
 | **Show channel details** | The top-left player card shows a fictional channel's group, title and source. |
-| **Show favorites hint** | The browser shows a yellow, non-stacking editing hint at bottom-left. |
+| **Show favorites hint** | The player shows a yellow, non-stacking editing hint at bottom-left.
+| **Show Liquid Glass** | The built-in glass capsule opens at the top center of the recreated player. |
 
 All four corners are inside the recreated screen. The SDK measures that screen,
 not the simulator display, the scene controls, or the status footer. The channel
@@ -468,6 +481,7 @@ as three arguments in the Xcode scheme. The `switch-channel`, `unreadable`,
 `details` and `favorites` scenes are also available. The lower-level
 `--layout-review` fixture remains available for checking constrained widths and
 the built-in `GlassBanner`; add `--light` to show that fixture on a light host.
+Add `--touch-markers` when recording to make scene button taps visible.
 
 ---
 

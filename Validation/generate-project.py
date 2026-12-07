@@ -50,7 +50,8 @@ def target(name, files, kind, settings):
                buildPhases=[source_phase, framework_phase], dependencies=[], buildRules=[], packageProductDependencies=[dep])
 
 app = target('A1R2BannerStarter', sorted((root / 'Starter/A1R2BannerStarter').glob('*.swift')), 'application',
-             dict(PRODUCT_BUNDLE_IDENTIFIER='com.a1r2.A1R2BannerStarter', INFOPLIST_KEY_UILaunchScreen_Generation='YES'))
+             dict(PRODUCT_BUNDLE_IDENTIFIER='com.a1r2.A1R2BannerStarter', INFOPLIST_KEY_UILaunchScreen_Generation='YES',
+                  MARKETING_VERSION='0.1.10', CURRENT_PROJECT_VERSION='1'))
 tests = target('A1R2BannerTests', sorted((root / 'Tests/A1R2BannerTests').glob('*.swift')), 'bundle.unit-test',
                dict(PRODUCT_BUNDLE_IDENTIFIER='com.a1r2.A1R2BannerTests', TEST_HOST='$(BUILT_PRODUCTS_DIR)/A1R2BannerStarter.app/A1R2BannerStarter', BUNDLE_LOADER='$(TEST_HOST)'))
 objects[tests]['dependencies'] = [obj('PBXTargetDependency', target=app)]

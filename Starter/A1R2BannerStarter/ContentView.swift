@@ -9,6 +9,9 @@ struct ContentView: View {
     @State private var didRunFixture = false
     private let launchScene: Action?
     private let previewPile: Bool
+    private let showTapMarkers: Bool
+    @State private var markedTap: Action?
+    @State private var tapID = UUID()
 
     private static let ink = Color(red: 0.035, green: 0.063, blue: 0.095)
     private static let mint = Color(red: 0.45, green: 0.94, blue: 0.80)
@@ -23,6 +26,7 @@ struct ContentView: View {
             launchScene = nil
         }
         previewPile = args.contains("--stack-preview")
+        showTapMarkers = args.contains("--touch-markers")
     }
 
     var body: some View {
@@ -195,9 +199,19 @@ struct ContentView: View {
 
     private func sceneButton(_ action: Action, compact: Bool) -> some View {
         Button {
+            if showTapMarkers {
+                markedTap = action
+                tapID = UUID()
+            }
             activate(action)
         } label: {
             SceneLabel(action: action, compact: compact)
+                .overlay(alignment: .trailing) {
+                    if markedTap == action {
+                        TapMarker().id(tapID).padding(.trailing, 12)
+                            .allowsHitTesting(false).accessibilityHidden(true)
+                    }
+                }
         }
         .buttonStyle(.plain)
         .focusEffectDisabled()
@@ -238,6 +252,12 @@ struct ContentView: View {
                 title: channel.title, group: channel.group, source: channel.source
             ))
 
+        case .glass:
+            banners.clear()
+            channel = .coast
+            signal = .playing
+            banners.enqueue(.glass)
+
         case .favorites:
             banners.clear()
             signal = .playing
@@ -251,6 +271,7 @@ struct ContentView: View {
         case unreadable
         case details
         case favorites
+        case glass
 
         var identifier: String { "scene-" + rawValue }
 
@@ -261,6 +282,7 @@ struct ContentView: View {
             case .unreadable: "Try an unreadable error"
             case .details: "Show channel details"
             case .favorites: "Show favorites hint"
+            case .glass: "Show Liquid Glass"
             }
         }
 
@@ -271,6 +293,7 @@ struct ContentView: View {
             case .unreadable: "Unreadable error"
             case .details: "Channel details"
             case .favorites: "Favorites hint"
+            case .glass: "Liquid Glass"
             }
         }
 
@@ -281,6 +304,7 @@ struct ContentView: View {
             case .unreadable: "A noisy diagnostic becomes a clear message."
             case .details: "A top-left card with the group, title and source."
             case .favorites: "A non-stacking editing hint in the bottom left."
+            case .glass: "A glass confirmation centered above the feed."
             }
         }
 
@@ -291,6 +315,7 @@ struct ContentView: View {
             case .unreadable: "text.badge.xmark"
             case .details: "info.circle"
             case .favorites: "star"
+            case .glass: "sparkles"
             }
         }
 
@@ -301,7 +326,24 @@ struct ContentView: View {
             case .unreadable: Color(red: 1, green: 0.53, blue: 0.57)
             case .details: Color(red: 0.69, green: 0.78, blue: 1)
             case .favorites: Color(red: 1, green: 0.86, blue: 0.44)
+            case .glass: ContentView.mint
             }
+        }
+    }
+
+    // Opt-in recording cue on the button that actually received a tap.
+    private struct TapMarker: View {
+        @State private var faded = false
+        var body: some View {
+            Circle()
+                .strokeBorder(.white, lineWidth: 2)
+                .background(.mint.opacity(0.6), in: .circle)
+                .frame(width: 22, height: 22)
+                .scaleEffect(faded ? 1.6 : 0.8)
+                .opacity(faded ? 0 : 1)
+                .onAppear {
+                    withAnimation(.easeOut(duration: 0.45)) { faded = true }
+                }
         }
     }
 

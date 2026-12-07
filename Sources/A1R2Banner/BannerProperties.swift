@@ -36,6 +36,8 @@ public struct BannerProperties {
     public var font: Font?
     /// Where the banner anchors on screen.
     public var position: BannerPosition
+    // Built-in glass uses the host midpoint rather than the legacy leading half.
+    var centersInHost = false
     /// Text announced to VoiceOver when the banner appears (and used as its
     /// accessibility label). `nil` = no announcement.
     public var accessibilityLabel: String?

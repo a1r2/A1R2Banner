@@ -67,7 +67,7 @@ public struct GlassBanner: BannerPresentable {
     }
 
     public var bannerProperties: BannerProperties {
-        BannerProperties(
+        var properties = BannerProperties(
             frame: CGSize(width: 0, height: 64),  // content self-sizes; retained legacy offset hint
             duration: duration,
             position: position,
@@ -80,6 +80,8 @@ public struct GlassBanner: BannerPresentable {
             stacks: false,    // an Island-style notice is a singleton — latest replaces
             accessibilityLabel: [title, subtitle].compactMap { $0 }.joined(separator: ", ")
         )
+        properties.centersInHost = position == .topCenter
+        return properties
     }
 
     public func makeContent() -> GlassBannerContent {

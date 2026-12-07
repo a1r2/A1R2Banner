@@ -34,7 +34,46 @@ private struct ResizingQuadrants: View {
     }
 }
 
+// Use the SDK's real glass positioning policy with deterministic raster artwork.
+private struct GlassPlacementProbe: BannerPresentable {
+    var position: BannerPosition
+    var bannerProperties: BannerProperties {
+        var properties = GlassBanner(title: "Centered", position: position, duration: .infinity)
+            .bannerProperties
+        properties.showAnimation = nil
+        return properties
+    }
+
+    func makeContent() -> some View {
+        Color.red.frame(width: 80, height: 32)
+    }
+}
+
 extension PresentationSemanticsTests {
+    func testGlassCentersInItsHostWithoutChangingExplicitCornerPlacement() async throws {
+        for rtl in [false, true] {
+            for width: CGFloat in [240, 720] {
+                for position: BannerPosition in [.topCenter, .topTrailing] {
+                    let manager = BannerManager<GlassPlacementProbe>()
+                    manager.enqueue(GlassPlacementProbe(position: position))
+                    host(Color.clear.bannerOverlay(manager)
+                        .environment(\.layoutDirection, rtl ? .rightToLeft : .leftToRight),
+                         width: width, height: 240)
+                    try await Task.sleep(for: .milliseconds(140))
+                    let frame = try XCTUnwrap(capture("glass-center-\(position)-\(width)-\(rtl)"))
+                    XCTAssertEqual(frame.width, 80, accuracy: 1)
+                    XCTAssertEqual(frame.minY, 20, accuracy: 1)
+                    if position == .topCenter {
+                        XCTAssertEqual(frame.midX, width / 2, accuracy: 1)
+                    } else {
+                        XCTAssertEqual(rtl ? frame.minX : width - frame.maxX, 20, accuracy: 1)
+                    }
+                    manager.clear()
+                }
+            }
+        }
+    }
+
     private var quadrantPositions: [BannerPosition] {
         [.topLeading, .topCenter, .topTrailing, .bottomLeading, .bottomCenter, .bottomTrailing]
     }

@@ -47,15 +47,17 @@ public struct BannerView<Banner: BannerPresentable>: View {
     #endif
 
     public var body: some View {
-        BannerRegionLayout(position: banner.bannerProperties.position, viewport: viewport) {
+        let properties = banner.bannerProperties
+        let centered = properties.position == .topCenter && properties.centersInHost
+        BannerRegionLayout(position: properties.position, viewport: viewport, centersInHost: centered) {
             BannerPresentation(banner: banner, duration: duration, stackOffset: stackOffset, onMeasure: onMeasure)
                 .layoutValue(key: BannerStacksKey.self, value: banner.bannerProperties.stacks)
                 .layoutValue(key: BannerRelativeSizeKey.self, value: banner.bannerProperties.relativeSize)
                 .layoutValue(key: BannerReferenceSizeKey.self, value: banner.bannerProperties.frame)
         }
-        .clipShape(BannerHostBoundary(position: banner.bannerProperties.position, direction: direction,
-                                      stacks: banner.bannerProperties.stacks))
-        .modifier(BannerHostHits(position: banner.bannerProperties.position, stacks: banner.bannerProperties.stacks))
+        .clipShape(BannerHostBoundary(position: properties.position, direction: direction,
+                                      stacks: properties.stacks, centersInHost: centered))
+        .modifier(BannerHostHits(position: properties.position, stacks: properties.stacks, centersInHost: centered))
     }
 }
 
