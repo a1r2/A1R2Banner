@@ -415,8 +415,11 @@ honors Reduce Motion.
 
 ## Starter example
 
-A runnable SwiftUI app (iOS **and** tvOS) that exercises both paths —
-`GlassBanner` and a custom `BannerPresentable`, including bottom stacking.
+**Playback Lab** is an iOS/tvOS SwiftUI demo inspired by how iptvFaves uses
+the library. Its channels and diagnostics are fictional; the demo never
+connects to real streams or requires an account.
+
+![Playback Lab on Apple TV showing metadata, a slow-load warning, and a playback error stacked inside the mock player](docs/images/playback-lab-tvos.jpg)
 
 Clone the default branch and open the checked-in
 [`Starter/A1R2BannerStarter.xcodeproj`](Starter/A1R2BannerStarter.xcodeproj):
@@ -436,13 +439,23 @@ a simulator. The app uses the Swift package from the same checkout.
 If you add or rename Starter or hosted test sources, regenerate the tracked
 project from the repo root with `python3 Validation/generate-project.py Starter`.
 
-Files: `A1R2BannerStarterApp.swift` (entry point), `ContentView.swift` (the demo UI
-+ two `bannerOverlay`s), `DemoBanner.swift` (a flexible custom `BannerPresentable`),
-and `LayoutGallery.swift` (arbitrary-width review fixtures). Launch with
-`--layout-review` for a stable gallery showing white foreground, an explicit
-orange override, and 120/240/360/560-point containers. Add `--light` for a white
-host in Light Mode; the default gallery uses Dark Mode. System simulator screenshots
-capture the composited glass more reliably than view-hierarchy raster capture.
+### Try the three scenes
+
+| Scene | What to watch for |
+| --- | --- |
+| **Switch channel** | The channel identifier replaces the top-right banner, while stream metadata appears independently in the bottom-right corner. |
+| **Simulate signal loss** | Stream metadata, a slow-load warning and a playback error stack in even two-line rows inside the player. The controls stay outside the overlay. |
+| **Try an unreadable error** | A deliberately oversized diagnostic becomes “Couldn’t play this channel.” The host provides the fallback; the SDK decides when to use it. |
+
+**Reset** cancels the active scene and clears the queue. See `ContentView.swift`
+for the player host and sequence, and `DemoBanner.swift` for content and styling.
+Both use the same SDK APIs as the integration examples above.
+
+For reproducible captures, pass `--playback-scene signal-loss` as two launch
+arguments in the Xcode scheme. The `switch-channel` and `unreadable` scenes
+are also available. The lower-level `--layout-review` fixture remains available
+for checking constrained widths and the built-in `GlassBanner`; add `--light`
+to show that fixture on a light host.
 
 ---
 
