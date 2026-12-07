@@ -2,8 +2,8 @@ import SwiftUI
 import A1R2Banner
 
 struct ContentView: View {
-    @StateObject private var playerBanners = BannerManager<DemoBanner>()
-    @StateObject private var browserBanners = BannerManager<DemoBanner>()
+    @StateObject private var banners = BannerManager<DemoBanner>()
+    @State private var unavailable: Set<Channel> = []
     @State private var channel = Channel.coast
     @State private var signal = Signal.playing
     @State private var didRunFixture = false
@@ -26,8 +26,8 @@ struct ContentView: View {
     }
 
     var body: some View {
-        // The browser owns playback failures. The player may disappear between
-        // attempts, but failure banners remain on this root, as in iptvFaves.
+        // Keep the authored artwork scale while placing every banner in the
+        // finite recreated screen, not in the surrounding demo controls.
         BannerViewport(referenceShortEdge: 1080, includesSafeArea: true) {
             GeometryReader { geometry in
                 let wide = geometry.size.width >= 760
@@ -36,13 +36,13 @@ struct ContentView: View {
                         masthead(wide: wide)
                         if wide {
                             HStack(alignment: .top, spacing: 28) {
-                                controls.frame(width: min(400, geometry.size.width * 0.30))
+                                controls(compact: false).frame(width: min(400, geometry.size.width * 0.30))
                                 monitor(height: min(495, max(330, geometry.size.height - 230)))
                                     .frame(maxWidth: .infinity)
                             }
                         } else {
-                            controls
-                            monitor(height: min(275, max(207, geometry.size.height * 0.34)))
+                            monitor(height: min(285, max(235, geometry.size.height * 0.37)))
+                            controls(compact: true)
                         }
                     }
                     .frame(maxWidth: 1350)
@@ -51,9 +51,6 @@ struct ContentView: View {
                     .frame(maxWidth: .infinity)
                 }
                 .scrollClipDisabled()
-            }
-            .overlay {
-                Color.clear.bannerOverlay(browserBanners).allowsHitTesting(false)
             }
         }
         .background(Self.ink.ignoresSafeArea())
@@ -93,35 +90,43 @@ struct ContentView: View {
                 SignalLandscape(channel: channel)
                     .accessibilityHidden(true)
                 if signal == .interrupted {
-                    Color.black.opacity(0.52)
-                    VStack(alignment: .leading, spacing: 6) {
-                        Text("Back to channels").font(.title3.weight(.semibold))
-                        Text("Playback closed for this attempt.")
-                            .font(.caption)
-                            .foregroundStyle(.white.opacity(0.8))
-                    }
-                    .padding(15)
-                    .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .topLeading)
+                    Color.black.opacity(0.60)
+                    browserSurface
                 } else if !isShowingDetails {
                     feedBadge
                 }
             }
             .frame(height: height)
-            // The player uses the same viewport reference but owns its top cards.
+            // This layer survives the player-to-browser transition above it.
+            // Its host is the screen, so both placement and clipping use the
+            // screen's bounds even when it is smaller than the actual display.
             .overlay {
-                Color.clear.bannerOverlay(playerBanners).allowsHitTesting(false)
+                Color.clear.bannerOverlay(banners).allowsHitTesting(false)
             }
             .clipped()
 
-            if signal == .playing { monitorFooter }
+            monitorFooter
         }
         .background(Color(red: 0.065, green: 0.105, blue: 0.15))
         .clipShape(.rect(cornerRadius: 16))
         .overlay { RoundedRectangle(cornerRadius: 16).strokeBorder(.white.opacity(0.13)) }
     }
 
+    private var browserSurface: some View {
+        VStack(alignment: .leading, spacing: 7) {
+            Text("Back to channels").font(.title3.weight(.semibold))
+            ForEach(Channel.allCases, id: \.self) { item in
+                Label(item.title, systemImage: unavailable.contains(item) ? "exclamationmark.circle" : "play.circle")
+                    .font(.caption.weight(.medium))
+                    .foregroundStyle(unavailable.contains(item) ? .white.opacity(0.60) : .white)
+                    .lineLimit(1)
+            }
+        }
+        .padding(15)
+    }
+
     private var isShowingDetails: Bool {
-        playerBanners.items.contains { item in
+        banners.items.contains { item in
             if case .details = item.banner { return true }
             return false
         }
@@ -157,7 +162,7 @@ struct ContentView: View {
         .padding(.vertical, 12)
     }
 
-    private var controls: some View {
+    private func controls(compact: Bool) -> some View {
         VStack(alignment: .leading, spacing: 8) {
             HStack {
                 Text("Try a scene")
@@ -166,7 +171,8 @@ struct ContentView: View {
                     .accessibilityAddTraits(.isHeader)
                 Spacer()
                 Button {
-                    clearBanners()
+                    banners.clear()
+                    unavailable.removeAll()
                     channel = .coast
                     signal = .playing
                 } label: {
@@ -178,63 +184,67 @@ struct ContentView: View {
                 .tint(Self.mint)
                 .accessibilityIdentifier("scene-reset")
             }
-            ForEach(Action.allCases, id: \.self) { action in
-                Button {
-                    activate(action)
-                } label: {
-                    SceneLabel(action: action)
+            if compact {
+                LazyVGrid(columns: Array(repeating: GridItem(.flexible(), spacing: 8), count: 2), spacing: 8) {
+                    ForEach(Action.allCases, id: \.self) { sceneButton($0, compact: true) }
                 }
-                .buttonStyle(.plain)
-                .focusEffectDisabled()
-                .accessibilityElement(children: .combine)
-                .accessibilityIdentifier(action.identifier)
+            } else {
+                ForEach(Action.allCases, id: \.self) { sceneButton($0, compact: false) }
             }
         }
         .frame(maxWidth: .infinity, alignment: .leading)
+    }
+
+    private func sceneButton(_ action: Action, compact: Bool) -> some View {
+        Button {
+            activate(action)
+        } label: {
+            SceneLabel(action: action, compact: compact)
+        }
+        .buttonStyle(.plain)
+        .focusEffectDisabled()
+        .accessibilityElement(children: .combine)
+        .accessibilityLabel(action.title)
+        .accessibilityHint(action.detail)
+        .accessibilityIdentifier(action.identifier)
     }
 
     @MainActor
     private func activate(_ action: Action) {
         switch action {
         case .switchChannel:
-            clearBanners()
+            banners.clear()
             channel = channel.next
             signal = .playing
-            playerBanners.enqueue(.channel(channel.title))
+            banners.enqueue(.channel(channel.title))
 
         case .loss:
-            playerBanners.clear()
             channel = channel.next
+            unavailable.insert(channel)
             signal = .interrupted
             // One terminal error per attempt. No synthetic metadata or
             // pre-error warning; distinct failures can overlap naturally.
-            browserBanners.enqueue(.playbackError(channel.failure))
+            banners.enqueue(.playbackError(channel.failure))
 
         case .unreadable:
-            clearBanners()
+            banners.clear()
             signal = .interrupted
-            browserBanners.enqueue(.playbackError(
+            banners.enqueue(.playbackError(
                 String(repeating: "Synthetic diagnostic payload. ", count: 220)
             ))
 
         case .details:
-            clearBanners()
+            banners.clear()
             signal = .playing
-            playerBanners.enqueue(.details(
+            banners.enqueue(.details(
                 title: channel.title, group: channel.group, source: channel.source
             ))
 
         case .favorites:
-            clearBanners()
+            banners.clear()
             signal = .playing
-            browserBanners.enqueue(.favoritesHint)
+            banners.enqueue(.favoritesHint)
         }
-    }
-
-    @MainActor
-    private func clearBanners() {
-        playerBanners.clear()
-        browserBanners.clear()
     }
 
     private enum Action: String, CaseIterable {
@@ -253,6 +263,16 @@ struct ContentView: View {
             case .unreadable: "Try an unreadable error"
             case .details: "Show channel details"
             case .favorites: "Show favorites hint"
+            }
+        }
+
+        var compactTitle: String {
+            switch self {
+            case .switchChannel: "Switch channel"
+            case .loss: "Unavailable channel"
+            case .unreadable: "Unreadable error"
+            case .details: "Channel details"
+            case .favorites: "Favorites hint"
             }
         }
 
@@ -289,6 +309,7 @@ struct ContentView: View {
 
     private struct SceneLabel: View {
         let action: Action
+        let compact: Bool
         @Environment(\.isFocused) private var focused
 
         var body: some View {
@@ -296,23 +317,28 @@ struct ContentView: View {
                 Image(systemName: action.symbol)
                     .font(.body.weight(.semibold))
                     .foregroundStyle(focused ? .black.opacity(0.78) : action.tint)
-                    .frame(width: 30)
+                    .frame(width: compact ? 24 : 30)
                     .accessibilityHidden(true)
                 VStack(alignment: .leading, spacing: 3) {
-                    Text(action.title).font(.subheadline.weight(.semibold))
-                    Text(action.detail)
-                        .font(.caption)
-                        .foregroundStyle(focused ? .black.opacity(0.72) : .white.opacity(0.68))
+                    Text(compact ? action.compactTitle : action.title)
+                        .font(compact ? .footnote.weight(.semibold) : .subheadline.weight(.semibold))
+                    if !compact {
+                        Text(action.detail)
+                            .font(.caption)
+                            .foregroundStyle(focused ? .black.opacity(0.72) : .white.opacity(0.68))
+                    }
                 }
                 Spacer(minLength: 6)
-                Image(systemName: "chevron.forward")
-                    .font(.caption.weight(.semibold))
-                    .foregroundStyle(focused ? .black.opacity(0.72) : .white.opacity(0.68))
-                    .accessibilityHidden(true)
+                if !compact {
+                    Image(systemName: "chevron.forward")
+                        .font(.caption.weight(.semibold))
+                        .foregroundStyle(focused ? .black.opacity(0.72) : .white.opacity(0.68))
+                        .accessibilityHidden(true)
+                }
             }
-            .padding(.horizontal, 12)
-            .padding(.vertical, 10)
-            .frame(minHeight: 52)
+            .padding(.horizontal, compact ? 9 : 12)
+            .padding(.vertical, compact ? 7 : 10)
+            .frame(minHeight: compact ? 44 : 52)
             .background(.white.opacity(focused ? 0.96 : 0.055), in: .rect(cornerRadius: 12))
             .overlay {
                 RoundedRectangle(cornerRadius: 12)
@@ -341,7 +367,7 @@ struct ContentView: View {
         }
     }
 
-    private enum Channel {
+    private enum Channel: CaseIterable {
         case coast, ridge, harbor
 
         var next: Self {

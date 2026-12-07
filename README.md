@@ -419,7 +419,7 @@ honors Reduce Motion.
 the library. Its channels and diagnostics are fictional; the demo never
 connects to real streams or requires an account.
 
-![Playback Lab on Apple TV showing three separate channel errors stacked on the browser viewport](docs/images/playback-lab-tvos.jpg)
+![Playback Lab on Apple TV showing three separate playback errors stacked inside the recreated channel browser, with scene controls outside it](docs/images/playback-lab-tvos.jpg)
 
 Clone the default branch and open the checked-in
 [`Starter/A1R2BannerStarter.xcodeproj`](Starter/A1R2BannerStarter.xcodeproj):
@@ -444,17 +444,18 @@ project from the repo root with `python3 Validation/generate-project.py Starter`
 | Scene | What to watch for |
 | --- | --- |
 | **Switch channel** | Shows one channel-name card in the top-right of the player. |
-| **Try unavailable channel** | Each attempt posts one error to the browser's bottom-right corner. Tap it three times to see distinct errors pile upward, then watch older rows expire and the survivors reflow. |
+| **Try unavailable channel** | Each attempt marks one fictional channel unavailable and posts its error inside the screen's bottom-right corner. Tap it three times to see distinct errors pile upward, then watch older rows expire and the survivors reflow. |
 | **Try an unreadable error** | A deliberately oversized diagnostic becomes “An error occurred. Please try again.” The host provides the fallback and the SDK decides when to use it. |
 | **Show channel details** | The top-left player card shows a fictional channel's group, title and source. |
 | **Show favorites hint** | The browser shows a yellow, non-stacking editing hint at bottom-left. |
 
-Like iptvFaves, the player and browser share a viewport reference of 1080 points.
-Playback failures stay with the browser, not the player that generated them.
-The demo uses the SDK's default spacing, full two-thirds bottom-right allocation,
-and uniform two-line rows. It uses fictional inputs and never contacts a source.
+All four corners are inside the recreated screen; the scene controls sit outside its
+banner host. Like iptvFaves, the demo uses a 1080-point artwork reference, the SDK's
+default spacing, a two-thirds bottom-right allocation, and uniform two-line rows.
+The same queue stays attached when the player returns to the browser, so failed
+channels stay marked unavailable even after their error banners expire.
 
-**Reset** clears both queues. See `ContentView.swift` for the hosts and
+**Reset** clears the queue and restores the channel list. See `ContentView.swift` for the hosts and
 `DemoBanner.swift` for the cases, formatting and styles.
 
 For reproducible captures, pass `--playback-scene signal-loss --stack-preview`
