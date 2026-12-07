@@ -155,7 +155,6 @@ struct ContentView: View {
             channel = channel == .coast ? .ridge : .coast
             signal = .playing
             banners.enqueue(.channel(channel.title))
-            banners.enqueue(.metadata(channel.metadata))
         case .loss:
             banners.clear()
             signal = .buffering
@@ -201,7 +200,7 @@ struct ContentView: View {
 
         var detail: String {
             switch self {
-            case .switchChannel: "Channel ID up top, stream info below."
+            case .switchChannel: "One channel banner in the top-right corner."
             case .loss: "Metadata, warning and error share one stack."
             case .unreadable: "A noisy diagnostic becomes a clear message."
             }

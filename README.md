@@ -443,7 +443,7 @@ project from the repo root with `python3 Validation/generate-project.py Starter`
 
 | Scene | What to watch for |
 | --- | --- |
-| **Switch channel** | The channel identifier replaces the top-right banner, while stream metadata appears independently in the bottom-right corner. |
+| **Switch channel** | Shows just one top-right banner with the new channel name. |
 | **Simulate signal loss** | Stream metadata, a slow-load warning and a playback error stack in even two-line rows inside the player. The controls stay outside the overlay. |
 | **Try an unreadable error** | A deliberately oversized diagnostic becomes “Couldn’t play this channel.” The host provides the fallback; the SDK decides when to use it. |
 
