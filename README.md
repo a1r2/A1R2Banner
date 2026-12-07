@@ -419,7 +419,7 @@ honors Reduce Motion.
 the library. Its channels and diagnostics are fictional; the demo never
 connects to real streams or requires an account.
 
-![Playback Lab on Apple TV showing metadata, a slow-load warning, and a playback error stacked inside the mock player](docs/images/playback-lab-tvos.jpg)
+![Playback Lab on Apple TV showing three separate channel errors stacked on the browser viewport](docs/images/playback-lab-tvos.jpg)
 
 Clone the default branch and open the checked-in
 [`Starter/A1R2BannerStarter.xcodeproj`](Starter/A1R2BannerStarter.xcodeproj):
@@ -443,19 +443,25 @@ project from the repo root with `python3 Validation/generate-project.py Starter`
 
 | Scene | What to watch for |
 | --- | --- |
-| **Switch channel** | Shows just one top-right banner with the new channel name. |
-| **Simulate signal loss** | Stream metadata, a slow-load warning and a playback error stack in even two-line rows inside the player. The controls stay outside the overlay. |
-| **Try an unreadable error** | A deliberately oversized diagnostic becomes “Couldn’t play this channel.” The host provides the fallback; the SDK decides when to use it. |
+| **Switch channel** | Shows one channel-name card in the top-right of the player. |
+| **Try unavailable channel** | Each attempt posts one error to the browser's bottom-right corner. Tap it three times to see distinct errors pile upward, then watch older rows expire and the survivors reflow. |
+| **Try an unreadable error** | A deliberately oversized diagnostic becomes “An error occurred. Please try again.” The host provides the fallback and the SDK decides when to use it. |
+| **Show channel details** | The top-left player card shows a fictional channel's group, title and source. |
+| **Show favorites hint** | The browser shows a yellow, non-stacking editing hint at bottom-left. |
 
-**Reset** cancels the active scene and clears the queue. See `ContentView.swift`
-for the player host and sequence, and `DemoBanner.swift` for content and styling.
-Both use the same SDK APIs as the integration examples above.
+Like iptvFaves, the player and browser share a viewport reference of 1080 points.
+Playback failures stay with the browser, not the player that generated them.
+The demo uses the SDK's default spacing, full two-thirds bottom-right allocation,
+and uniform two-line rows. It uses fictional inputs and never contacts a source.
 
-For reproducible captures, pass `--playback-scene signal-loss` as two launch
-arguments in the Xcode scheme. The `switch-channel` and `unreadable` scenes
-are also available. The lower-level `--layout-review` fixture remains available
-for checking constrained widths and the built-in `GlassBanner`; add `--light`
-to show that fixture on a light host.
+**Reset** clears both queues. See `ContentView.swift` for the hosts and
+`DemoBanner.swift` for the cases, formatting and styles.
+
+For reproducible captures, pass `--playback-scene signal-loss --stack-preview`
+as three arguments in the Xcode scheme. The `switch-channel`, `unreadable`,
+`details` and `favorites` scenes are also available. The lower-level
+`--layout-review` fixture remains available for checking constrained widths and
+the built-in `GlassBanner`; add `--light` to show that fixture on a light host.
 
 ---
 

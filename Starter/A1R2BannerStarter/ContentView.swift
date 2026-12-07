@@ -2,53 +2,73 @@ import SwiftUI
 import A1R2Banner
 
 struct ContentView: View {
-    @StateObject private var banners = BannerManager<DemoBanner>(stackGap: 11)
+    @StateObject private var playerBanners = BannerManager<DemoBanner>()
+    @StateObject private var browserBanners = BannerManager<DemoBanner>()
     @State private var channel = Channel.coast
     @State private var signal = Signal.playing
-    @State private var run: Run?
+    @State private var didRunFixture = false
+    private let launchScene: Action?
+    private let previewPile: Bool
 
     private static let ink = Color(red: 0.035, green: 0.063, blue: 0.095)
     private static let mint = Color(red: 0.45, green: 0.94, blue: 0.80)
 
-    /// Optional launch argument for repeatable simulator captures. It goes
-    /// through the same scene runner as tapping the corresponding control.
+    /// Optional launch arguments repeat the same events as the scene controls.
     init() {
-        if let index = CommandLine.arguments.firstIndex(of: "--playback-scene"),
-           CommandLine.arguments.indices.contains(index + 1),
-           let action = Action(rawValue: CommandLine.arguments[index + 1]) {
-            _run = State(initialValue: Run(action: action))
+        let args = CommandLine.arguments
+        if let index = args.firstIndex(of: "--playback-scene"),
+           args.indices.contains(index + 1) {
+            launchScene = Action(rawValue: args[index + 1])
+        } else {
+            launchScene = nil
         }
+        previewPile = args.contains("--stack-preview")
     }
 
     var body: some View {
-        GeometryReader { geometry in
-            let wide = geometry.size.width >= 760
-            ScrollView {
-                VStack(alignment: .leading, spacing: wide ? 28 : 17) {
-                    masthead(wide: wide)
-                    if wide {
-                        HStack(alignment: .top, spacing: 28) {
-                            monitor(height: min(495, max(330, geometry.size.height - 230)))
-                                .frame(maxWidth: .infinity)
-                            controls.frame(width: min(440, geometry.size.width * 0.35))
+        // The browser owns playback failures. The player may disappear between
+        // attempts, but failure banners remain on this root, as in iptvFaves.
+        BannerViewport(referenceShortEdge: 1080, includesSafeArea: true) {
+            GeometryReader { geometry in
+                let wide = geometry.size.width >= 760
+                ScrollView {
+                    VStack(alignment: .leading, spacing: wide ? 28 : 17) {
+                        masthead(wide: wide)
+                        if wide {
+                            HStack(alignment: .top, spacing: 28) {
+                                controls.frame(width: min(400, geometry.size.width * 0.30))
+                                monitor(height: min(495, max(330, geometry.size.height - 230)))
+                                    .frame(maxWidth: .infinity)
+                            }
+                        } else {
+                            controls
+                            monitor(height: min(275, max(207, geometry.size.height * 0.34)))
                         }
-                    } else {
-                        monitor(height: min(275, max(207, geometry.size.height * 0.34)))
-                        controls
                     }
+                    .frame(maxWidth: 1350)
+                    .padding(.horizontal, wide ? 36 : 18)
+                    .padding(.vertical, wide ? 30 : 14)
+                    .frame(maxWidth: .infinity)
                 }
-                .frame(maxWidth: 1350)
-                .padding(.horizontal, wide ? 36 : 18)
-                .padding(.vertical, wide ? 30 : 14)
-                .frame(maxWidth: .infinity)
+                .scrollClipDisabled()
             }
-            .scrollClipDisabled()
+            .overlay {
+                Color.clear.bannerOverlay(browserBanners).allowsHitTesting(false)
+            }
         }
         .background(Self.ink.ignoresSafeArea())
         .preferredColorScheme(.dark)
-        .task(id: run) {
-            guard let run else { return }
-            await play(run)
+        .task {
+            guard !didRunFixture, let launchScene else { return }
+            didRunFixture = true
+            activate(launchScene)
+            if previewPile && launchScene == .loss {
+                for _ in 0..<2 {
+                    do { try await Task.sleep(for: .milliseconds(600)) }
+                    catch { return }
+                    activate(.loss)
+                }
+            }
         }
     }
 
@@ -72,41 +92,69 @@ struct ContentView: View {
             ZStack(alignment: .topLeading) {
                 SignalLandscape(channel: channel)
                     .accessibilityHidden(true)
-                VStack(alignment: .leading, spacing: 4) {
-                    Label("SIMULATED FEED", systemImage: "dot.radiowaves.left.and.right")
-                        .font(.system(.caption2, design: .monospaced, weight: .semibold))
-                        .tracking(1)
-                    Text(channel.number)
-                        .font(.system(.caption2, design: .monospaced))
-                        .foregroundStyle(.white.opacity(0.75))
+                if signal == .interrupted {
+                    Color.black.opacity(0.52)
+                    VStack(alignment: .leading, spacing: 6) {
+                        Text("Back to channels").font(.title3.weight(.semibold))
+                        Text("Playback closed for this attempt.")
+                            .font(.caption)
+                            .foregroundStyle(.white.opacity(0.8))
+                    }
+                    .padding(15)
+                    .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .topLeading)
+                } else if !isShowingDetails {
+                    feedBadge
                 }
-                .padding(15)
             }
             .frame(height: height)
-            // The overlay is on the player surface, never on the transport
-            // controls below it. One manager handles every playback banner.
-            .bannerOverlay(banners)
+            // The player uses the same viewport reference but owns its top cards.
+            .overlay {
+                Color.clear.bannerOverlay(playerBanners).allowsHitTesting(false)
+            }
             .clipped()
 
-            HStack(spacing: 10) {
-                VStack(alignment: .leading, spacing: 3) {
-                    Text(channel.title)
-                        .font(.headline)
-                    Text(channel.program)
-                        .font(.caption)
-                        .foregroundStyle(.secondary)
-                }
-                Spacer(minLength: 8)
-                Label(signal.label, systemImage: "circle.fill")
-                    .font(.system(.caption, design: .monospaced, weight: .semibold))
-                    .foregroundStyle(signal.tint)
-            }
-            .padding(.horizontal, 14)
-            .padding(.vertical, 12)
+            if signal == .playing { monitorFooter }
         }
         .background(Color(red: 0.065, green: 0.105, blue: 0.15))
         .clipShape(.rect(cornerRadius: 16))
         .overlay { RoundedRectangle(cornerRadius: 16).strokeBorder(.white.opacity(0.13)) }
+    }
+
+    private var isShowingDetails: Bool {
+        playerBanners.items.contains { item in
+            if case .details = item.banner { return true }
+            return false
+        }
+    }
+
+    private var feedBadge: some View {
+        VStack(alignment: .leading, spacing: 4) {
+            Label("SIMULATED FEED", systemImage: "dot.radiowaves.left.and.right")
+                .font(.system(.caption2, design: .monospaced, weight: .semibold))
+                .tracking(1)
+            Text(channel.number)
+                .font(.system(.caption2, design: .monospaced))
+                .foregroundStyle(.white.opacity(0.75))
+        }
+        .padding(15)
+    }
+
+    private var monitorFooter: some View {
+        HStack(spacing: 10) {
+            VStack(alignment: .leading, spacing: 3) {
+                Text(channel.title)
+                    .font(.headline)
+                Text(channel.program)
+                    .font(.caption)
+                    .foregroundStyle(.secondary)
+            }
+            Spacer(minLength: 8)
+            Label(signal.label, systemImage: "circle.fill")
+                .font(.system(.caption, design: .monospaced, weight: .semibold))
+                .foregroundStyle(signal.tint)
+        }
+        .padding(.horizontal, 14)
+        .padding(.vertical, 12)
     }
 
     private var controls: some View {
@@ -118,8 +166,7 @@ struct ContentView: View {
                     .accessibilityAddTraits(.isHeader)
                 Spacer()
                 Button {
-                    run = nil
-                    banners.clear()
+                    clearBanners()
                     channel = .coast
                     signal = .playing
                 } label: {
@@ -133,7 +180,7 @@ struct ContentView: View {
             }
             ForEach(Action.allCases, id: \.self) { action in
                 Button {
-                    run = Run(action: action)
+                    activate(action)
                 } label: {
                     SceneLabel(action: action)
                 }
@@ -147,62 +194,75 @@ struct ContentView: View {
     }
 
     @MainActor
-    private func play(_ run: Run) async {
-        guard self.run == run else { return }
-        switch run.action {
+    private func activate(_ action: Action) {
+        switch action {
         case .switchChannel:
-            banners.clear()
-            channel = channel == .coast ? .ridge : .coast
+            clearBanners()
+            channel = channel.next
             signal = .playing
-            banners.enqueue(.channel(channel.title))
+            playerBanners.enqueue(.channel(channel.title))
+
         case .loss:
-            banners.clear()
-            signal = .buffering
-            banners.enqueue(.metadata(channel.metadata))
-            do {
-                try await Task.sleep(for: .milliseconds(650))
-                guard self.run == run else { return }
-                banners.enqueue(.slow)
-                try await Task.sleep(for: .milliseconds(750))
-                guard self.run == run else { return }
-                signal = .interrupted
-                banners.enqueue(.interrupted)
-            } catch {
-                // A new scene or Reset superseded this run.
-                return
-            }
-        case .unreadable:
-            banners.clear()
+            playerBanners.clear()
+            channel = channel.next
             signal = .interrupted
-            banners.enqueue(.unreadableError)
+            // One terminal error per attempt. No synthetic metadata or
+            // pre-error warning; distinct failures can overlap naturally.
+            browserBanners.enqueue(.playbackError(channel.failure))
+
+        case .unreadable:
+            clearBanners()
+            signal = .interrupted
+            browserBanners.enqueue(.playbackError(
+                String(repeating: "Synthetic diagnostic payload. ", count: 220)
+            ))
+
+        case .details:
+            clearBanners()
+            signal = .playing
+            playerBanners.enqueue(.details(
+                title: channel.title, group: channel.group, source: channel.source
+            ))
+
+        case .favorites:
+            clearBanners()
+            signal = .playing
+            browserBanners.enqueue(.favoritesHint)
         }
     }
 
-    private struct Run: Equatable {
-        let id = UUID()
-        let action: Action
+    @MainActor
+    private func clearBanners() {
+        playerBanners.clear()
+        browserBanners.clear()
     }
 
     private enum Action: String, CaseIterable {
         case switchChannel = "switch-channel"
         case loss = "signal-loss"
         case unreadable
+        case details
+        case favorites
 
         var identifier: String { "scene-" + rawValue }
 
         var title: String {
             switch self {
             case .switchChannel: "Switch channel"
-            case .loss: "Simulate signal loss"
+            case .loss: "Try unavailable channel"
             case .unreadable: "Try an unreadable error"
+            case .details: "Show channel details"
+            case .favorites: "Show favorites hint"
             }
         }
 
         var detail: String {
             switch self {
             case .switchChannel: "One channel banner in the top-right corner."
-            case .loss: "Metadata, warning and error share one stack."
+            case .loss: "One error per tap. Repeat to build the pile."
             case .unreadable: "A noisy diagnostic becomes a clear message."
+            case .details: "A top-left card with the group, title and source."
+            case .favorites: "A non-stacking editing hint in the bottom left."
             }
         }
 
@@ -211,6 +271,8 @@ struct ContentView: View {
             case .switchChannel: "rectangle.2.swap"
             case .loss: "wifi.exclamationmark"
             case .unreadable: "text.badge.xmark"
+            case .details: "info.circle"
+            case .favorites: "star"
             }
         }
 
@@ -219,6 +281,8 @@ struct ContentView: View {
             case .switchChannel: ContentView.mint
             case .loss: Color(red: 1, green: 0.72, blue: 0.36)
             case .unreadable: Color(red: 1, green: 0.53, blue: 0.57)
+            case .details: Color(red: 0.69, green: 0.78, blue: 1)
+            case .favorites: Color(red: 1, green: 0.86, blue: 0.44)
             }
         }
     }
@@ -260,12 +324,11 @@ struct ContentView: View {
     }
 
     private enum Signal {
-        case playing, buffering, interrupted
+        case playing, interrupted
 
         var label: String {
             switch self {
             case .playing: "PLAYING"
-            case .buffering: "BUFFERING"
             case .interrupted: "INTERRUPTED"
             }
         }
@@ -273,20 +336,57 @@ struct ContentView: View {
         var tint: Color {
             switch self {
             case .playing: ContentView.mint
-            case .buffering: .orange
             case .interrupted: Color(red: 1, green: 0.53, blue: 0.57)
             }
         }
     }
 
     private enum Channel {
-        case coast, ridge
+        case coast, ridge, harbor
 
-        var title: String { self == .coast ? "North Coast Live" : "Alpine Signal" }
-        var program: String { self == .coast ? "Twilight coast" : "Above the tree line" }
-        var number: String { self == .coast ? "CH 014" : "CH 027" }
-        var metadata: [String] {
-            self == .coast ? ["1080p", "H.264", "Stereo"] : ["2160p", "HEVC", "5.1 surround"]
+        var next: Self {
+            switch self {
+            case .coast: .ridge
+            case .ridge: .harbor
+            case .harbor: .coast
+            }
+        }
+
+        var title: String {
+            switch self {
+            case .coast: "North Coast Live"
+            case .ridge: "Alpine Signal"
+            case .harbor: "Harbor Watch"
+            }
+        }
+
+        var program: String {
+            switch self {
+            case .coast: "Twilight coast"
+            case .ridge: "Above the tree line"
+            case .harbor: "Evening harbor"
+            }
+        }
+
+        var number: String {
+            switch self {
+            case .coast: "CH 014"
+            case .ridge: "CH 027"
+            case .harbor: "CH 042"
+            }
+        }
+
+        var group: String { "Scenic channels" }
+        var source: String { "demo.example/channel/" + number.suffix(3) }
+
+        var failure: String {
+            let reason: String
+            switch self {
+            case .coast: reason = "The server stopped responding. Try again later."
+            case .ridge: reason = "The stream took too long to start."
+            case .harbor: reason = "This source could not be opened."
+            }
+            return "Item unavailable: \(title)\n\(reason)"
         }
     }
 

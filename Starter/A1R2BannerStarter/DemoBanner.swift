@@ -1,73 +1,58 @@
 import SwiftUI
 import A1R2Banner
 
-/// The player owns meaning and presentation; the SDK owns placement, timing,
-/// deduplication, stacking and fitting. All content here is fictional.
+/// Presentation policies from the iptvFaves example, with fictional inputs.
 enum DemoBanner: Hashable, BannerPresentable {
     case channel(String)
-    case metadata([String])
-    case slow
-    case interrupted
-    case unreadableError
+    case details(title: String, group: String, source: String)
+    case favoritesHint
+    case playbackError(String)
 
-    private static let fallback = "Couldn’t play this channel."
-
-    private var message: String {
-        switch self {
-        case .channel(let title): title
-        case .metadata(let values): values.joined(separator: " · ")
-        case .slow: "The stream is taking longer than expected."
-        case .interrupted: "Playback interrupted. The stream stopped responding."
-        // This fixture can't fit legibly at half the base font size.
-        case .unreadableError: String(repeating: "Synthetic diagnostic payload. ", count: 220)
-        }
-    }
+    private static let fallback = "An error occurred. Please try again."
+    private static let favoritesMessage = "Press and hold a favorite to edit it."
+    private static let bannerFont: CGFloat = 26
 
     var bannerProperties: BannerProperties {
-        let isChannel: Bool
-        let fill: Color
         switch self {
-        case .channel:
-            isChannel = true
-            fill = Color(red: 0.08, green: 0.23, blue: 0.27)
-        case .metadata:
-            isChannel = false
-            fill = Color(red: 0.10, green: 0.25, blue: 0.42)
-        case .slow:
-            isChannel = false
-            fill = Color(red: 0.43, green: 0.24, blue: 0.07)
-        case .interrupted, .unreadableError:
-            isChannel = false
-            fill = Color(red: 0.48, green: 0.12, blue: 0.19)
+        case .channel(let title):
+            var props = BannerProperties(
+                frame: CGSize(width: 380, height: 160), duration: 4, position: .topTrailing,
+                cornerRadius: 25, fillColor: .blue, opacity: 0.9,
+                showAnimation: .easeInOut(duration: 0.3), showFrom: .trailing,
+                accessibilityLabel: title
+            )
+            props.relativeSize = CGSize(width: 0.35, height: 0.15)
+            return props
+
+        case .details(let title, let group, let source):
+            var props = BannerProperties(
+                frame: CGSize(width: 440, height: 160), duration: 8, position: .topLeading,
+                cornerRadius: 25, fillColor: .gray, opacity: 0.9,
+                showAnimation: .easeInOut(duration: 0.5), showFrom: .leading,
+                accessibilityLabel: "\(title), \(group), \(source)"
+            )
+            props.relativeSize = CGSize(width: 0.45, height: 0.17)
+            return props
+
+        case .favoritesHint:
+            return BannerProperties(
+                frame: .zero, duration: 4, position: .bottomLeading,
+                cornerRadius: 25, fillColor: .yellow, opacity: 0.9,
+                showAnimation: .easeInOut(duration: 0.3), showFrom: .leading,
+                textColor: .black, fontSize: Self.bannerFont,
+                accessibilityLabel: Self.favoritesMessage
+            )
+
+        case .playbackError:
+            return BannerProperties(
+                frame: .zero, duration: 7.6, position: .bottomTrailing,
+                cornerRadius: 25, fillColor: .red, opacity: 0.9,
+                showAnimation: .spring(response: 0.5, dampingFraction: 0.6),
+                showFrom: .trailing, stacks: true,
+                // Leave the artwork scale and quadrant sizing to the SDK.
+                maximumWidth: .greatestFiniteMagnitude
+            )
         }
-
-        return BannerProperties(
-            frame: .zero,
-            duration: isChannel ? 6 : 12,
-            position: isChannel ? .topTrailing : .bottomTrailing,
-            cornerRadius: 13,
-            fillColor: fill,
-            showAnimation: .easeInOut(duration: 0.28),
-            showFrom: isChannel ? .trailing : .bottom,
-            renderScale: 1,
-            stacks: !isChannel,
-            accessibilityLabel: accessibilityMessage,
-            maximumWidth: isChannel ? 280 : .greatestFiniteMagnitude
-        )
-    }
-
-    private var accessibilityMessage: String {
-        // Don't announce the diagnostic payload used to exercise fallback.
-        if case .unreadableError = self { return Self.fallback }
-        return message
-    }
-
-    private var rowFontSize: CGFloat {
-        #if os(tvOS)
-        24
-        #else
-        16
-        #endif
     }
 
     @ViewBuilder
@@ -75,29 +60,38 @@ enum DemoBanner: Hashable, BannerPresentable {
         let props = bannerProperties
         Group {
             switch self {
-            case .channel:
-                Label(message, systemImage: "dot.radiowaves.left.and.right")
-                    .font(.system(size: rowFontSize, weight: .semibold))
-                    .lineLimit(1)
-                    .minimumScaleFactor(0.7)
-                    .padding(.horizontal, 12)
-                    .padding(.vertical, 9)
-            case .interrupted, .unreadableError:
-                BannerPileText(message, fontSize: rowFontSize, contentPadding: 8,
-                               fallbackText: Self.fallback)
-            case .metadata:
-                BannerPileText(message, fontSize: rowFontSize, contentPadding: 8,
-                               fallbackText: "Stream information available.")
-            case .slow:
-                BannerPileText(message, fontSize: rowFontSize, contentPadding: 8,
-                               fallbackText: "The stream is slow.")
+            case .channel(let title):
+                Text(title)
+                    .font(.system(size: 34))
+                    .multilineTextAlignment(.center)
+                    .lineLimit(3)
+                    .padding(20)
+                    .frame(maxWidth: .infinity, maxHeight: .infinity)
+
+            case .details(let title, let group, let source):
+                VStack(alignment: .leading) {
+                    Text("Group: \(group)")
+                    Text("Title: \(title)")
+                    Text("Source: \(source)")
+                }
+                .font(.system(size: Self.bannerFont))
+                .lineLimit(1)
+                .truncationMode(.middle)
+                .padding()
+                .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .leading)
+
+            case .favoritesHint:
+                Text(Self.favoritesMessage)
+                    .multilineTextAlignment(.center)
+                    .font(.system(size: Self.bannerFont))
+                    .lineLimit(3)
+                    .padding(20)
+
+            case .playbackError(let message):
+                BannerPileText(message, fontSize: Self.bannerFont, fallbackText: Self.fallback)
             }
         }
-        .foregroundStyle(.white)
-        .background(props.fillColor, in: RoundedRectangle(cornerRadius: props.cornerRadius))
-        .overlay {
-            RoundedRectangle(cornerRadius: props.cornerRadius)
-                .strokeBorder(.white.opacity(0.2), lineWidth: 1)
-        }
+        .foregroundStyle(props.textColor)
+        .background(props.fillColor.opacity(props.opacity), in: RoundedRectangle(cornerRadius: props.cornerRadius))
     }
 }
