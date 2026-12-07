@@ -461,7 +461,7 @@ project from the repo root with `python3 Validation/generate-project.py Starter`
 | **Try unavailable channel** | Each attempt marks one fictional channel unavailable and posts its error inside the screen's bottom-right corner. Tap it three times to see distinct errors pile upward, then watch older rows expire and the survivors reflow. |
 | **Try an unreadable error** | A deliberately oversized diagnostic becomes “An error occurred. Please try again.” The host provides the fallback and the SDK decides when to use it. |
 | **Show channel details** | The top-left player card shows a fictional channel's group, title and source. |
-| **Show favorites hint** | The player shows a yellow, non-stacking editing hint at bottom-left.
+| **Show favorites hint** | The player shows a yellow, non-stacking editing hint at bottom-left. |
 | **Show Liquid Glass** | The built-in glass capsule opens at the top center of the recreated player. |
 
 All four corners are inside the recreated screen. The SDK measures that screen,
