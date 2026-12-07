@@ -40,17 +40,18 @@ private struct LifeBanner: BannerPresentable {
     var key = 0
     var position: BannerPosition = .bottomTrailing
     var edge: Edge = .trailing
+    var width: CGFloat = 80
     var stacks = false
     var duration: Double = .infinity
     var animation: Animation = .easeInOut(duration: 0.5)
     var bannerProperties: BannerProperties {
-        BannerProperties(frame: CGSize(width: 80, height: 40), duration: duration,
+        BannerProperties(frame: CGSize(width: width, height: 40), duration: duration,
                          position: position, showAnimation: animation, showFrom: edge,
                          renderScale: 1, stacks: stacks)
     }
     func makeContent() -> some View {
         Rectangle().fill(Color(red: key == 0 ? 1 : 0, green: key == 1 ? 1 : 0, blue: key == 2 ? 1 : 0))
-            .frame(width: 80, height: 40).background(LifeProbe(key: key))
+            .frame(width: width, height: 40).background(LifeProbe(key: key))
             .onAppear { LifeObservations.mounted = .now; LifeObservations.events.append("appear-\(key)-\(ProcessInfo.processInfo.systemUptime)") }
             .onDisappear { LifeObservations.events.append("disappear-\(key)-\(ProcessInfo.processInfo.systemUptime)") }
     }
@@ -271,6 +272,38 @@ private struct LifeBanner: BannerPresentable {
         }
         manager.clear()
     }
+    func testWideBottomTrailingSpringDoesNotClipAtInnerEdge() async throws {
+        for rtl in [false, true] {
+            let manager = BannerManager<LifeBanner>()
+            host(Color.clear.bannerOverlay(manager)
+                .environment(\.layoutDirection, rtl ? .rightToLeft : .leftToRight), width: 720)
+            try await Task.sleep(for: .milliseconds(100))
+            let start = ContinuousClock.now
+            manager.enqueue(LifeBanner(width: 720, stacks: true,
+                                       animation: .spring(response: 0.5, dampingFraction: 0.6).speed(0.25)))
+            var frames: [CGRect] = []
+            for ms in [250, 400, 500, 600, 680, 760, 840, 950, 1120, 1300, 4000] {
+                try await Task.sleep(until: start.advanced(by: .milliseconds(ms)), clock: .continuous)
+                if let frame = try sample("wide-pile-entry-\(rtl)", time: Double(ms) / 1000, model: [0])[0] {
+                    frames.append(frame)
+                }
+            }
+            let rest = try XCTUnwrap(frames.last)
+            XCTAssertEqual(rest.width, 440, accuracy: 1)
+            XCTAssertTrue(frames.contains {
+                $0.width < rest.width - 5 && (rtl ? $0.minX < 1 : $0.maxX > 719)
+            },
+                          "Insertion still slides in from the screen edge")
+            for frame in frames {
+                let innerEdge = rtl ? frame.maxX : frame.minX
+                let restingInnerEdge = rtl ? rest.maxX : rest.minX
+                XCTAssertGreaterThanOrEqual(rtl ? restingInnerEdge - innerEdge : innerEdge - restingInnerEdge, -1,
+                    "The spring mustn't pull a full-width row into the inner boundary")
+            }
+            manager.clear()
+        }
+    }
+
     func testExitAnimationSurvivesModelGrace() async throws {
         try await runRemoval("past-model-grace", position: .topTrailing, edge: .leading, timed: true, longExit: true)
     }

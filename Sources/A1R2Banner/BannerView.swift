@@ -101,7 +101,7 @@ struct BannerPresentation<Banner: BannerPresentable>: View {
                     [BannerHitAnchor(bounds: $0)]
                 }
                 .padding(20)
-                .transition(reduceMotion ? .opacity : .move(edge: props.showFrom))
+                .transition(presentationTransition)
                 .accessibilityLabelIfPresent(props.accessibilityLabel)
             }
         }
@@ -115,6 +115,18 @@ struct BannerPresentation<Banner: BannerPresentable>: View {
             dismissTask?.cancel()
             dismissTask = nil
         }
+    }
+
+    private var presentationTransition: AnyTransition {
+        if reduceMotion { return .opacity }
+        if BannerSizing.allowsVerticalPile(at: props.position, stacks: props.stacks),
+           props.showFrom == .trailing {
+            // A full-width pile row has little space between its resting frame
+            // and the two-thirds clip. A spring can carry it through that clip.
+            return .modifier(active: BoundedTrailingSlide(progress: 1),
+                             identity: BoundedTrailingSlide(progress: 0))
+        }
+        return .move(edge: props.showFrom)
     }
 
     private var scale: CGFloat {
@@ -154,6 +166,24 @@ struct BannerPresentation<Banner: BannerPresentable>: View {
                     exitCompleted = true
                 }
             }
+        }
+    }
+}
+
+/// Slide across the same padded row width, without drawing inward past rest.
+private struct BoundedTrailingSlide: ViewModifier, Animatable {
+    var progress: CGFloat
+
+    var animatableData: CGFloat {
+        get { progress }
+        set { progress = newValue }
+    }
+
+    func body(content: Content) -> some View {
+        let travel = max(0, progress)
+        // SwiftUI mirrors this horizontal offset in right-to-left layouts.
+        return content.visualEffect { view, geometry in
+            view.offset(x: geometry.size.width * travel)
         }
     }
 }

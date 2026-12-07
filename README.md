@@ -322,6 +322,8 @@ bounds or orientation checks. Default custom-art scaling preserves the original 
   positions are centered within the leading half. Decorative margins are preserved.
 - Only the bottom-trailing pile (`stacks: true`) can use the full height while
   using two-thirds of the host width. A bottom-trailing singleton stays in the lower quadrant.
+  When a pile slides in from the trailing edge, spring motion cannot carry a row
+  inward past its resting position and clip it against that width limit.
   Other piles clip at their quadrant boundary instead of crossing the midpoint.
 - Text wraps/truncates within the scaled content proposal. Bottom stacks use
   measured heights, including changes due to wrapping or Dynamic Type.
