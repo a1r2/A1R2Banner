@@ -26,32 +26,28 @@ struct ContentView: View {
     }
 
     var body: some View {
-        // Keep the authored artwork scale while placing every banner in the
-        // finite recreated screen, not in the surrounding demo controls.
-        BannerViewport(referenceShortEdge: 1080, includesSafeArea: true) {
-            GeometryReader { geometry in
-                let wide = geometry.size.width >= 760
-                ScrollView {
-                    VStack(alignment: .leading, spacing: wide ? 28 : 17) {
-                        masthead(wide: wide)
-                        if wide {
-                            HStack(alignment: .top, spacing: 28) {
-                                controls(compact: false).frame(width: min(400, geometry.size.width * 0.30))
-                                monitor(height: min(495, max(330, geometry.size.height - 230)))
-                                    .frame(maxWidth: .infinity)
-                            }
-                        } else {
-                            monitor(height: min(285, max(235, geometry.size.height * 0.37)))
-                            controls(compact: true)
+        GeometryReader { geometry in
+            let wide = geometry.size.width >= 760
+            ScrollView {
+                VStack(alignment: .leading, spacing: wide ? 28 : 17) {
+                    masthead(wide: wide)
+                    if wide {
+                        HStack(alignment: .top, spacing: 28) {
+                            controls(compact: false).frame(width: min(400, geometry.size.width * 0.30))
+                            monitor(height: min(495, max(330, geometry.size.height - 230)))
+                                .frame(maxWidth: .infinity)
                         }
+                    } else {
+                        monitor(height: min(285, max(235, geometry.size.height * 0.37)))
+                        controls(compact: true)
                     }
-                    .frame(maxWidth: 1350)
-                    .padding(.horizontal, wide ? 36 : 18)
-                    .padding(.vertical, wide ? 30 : 14)
-                    .frame(maxWidth: .infinity)
                 }
-                .scrollClipDisabled()
+                .frame(maxWidth: 1350)
+                .padding(.horizontal, wide ? 36 : 18)
+                .padding(.vertical, wide ? 30 : 14)
+                .frame(maxWidth: .infinity)
             }
+            .scrollClipDisabled()
         }
         .background(Self.ink.ignoresSafeArea())
         .preferredColorScheme(.dark)
@@ -97,11 +93,13 @@ struct ContentView: View {
                 }
             }
             .frame(height: height)
-            // This layer survives the player-to-browser transition above it.
-            // Its host is the screen, so both placement and clipping use the
-            // screen's bounds even when it is smaller than the actual display.
+            // Keep the queue attached through the player/browser transition.
+            // The visible screen is also the sizing reference, excluding the
+            // simulator's outer window, scene controls and monitor footer.
             .overlay {
-                Color.clear.bannerOverlay(banners).allowsHitTesting(false)
+                Color.clear
+                    .bannerOverlay(banners, referenceShortEdge: 1080)
+                    .allowsHitTesting(false)
             }
             .clipped()
 

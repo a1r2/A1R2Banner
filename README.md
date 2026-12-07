@@ -449,9 +449,12 @@ project from the repo root with `python3 Validation/generate-project.py Starter`
 | **Show channel details** | The top-left player card shows a fictional channel's group, title and source. |
 | **Show favorites hint** | The browser shows a yellow, non-stacking editing hint at bottom-left. |
 
-All four corners are inside the recreated screen; the scene controls sit outside its
-banner host. Like iptvFaves, the demo uses a 1080-point artwork reference, the SDK's
-default spacing, a two-thirds bottom-right allocation, and uniform two-line rows.
+All four corners are inside the recreated screen. The SDK measures that screen,
+not the simulator display, the scene controls, or the status footer. The channel
+card fits a 35% × 15% box and the details card a 45% × 17% box, both relative to
+the screen's shorter side and preserving their artwork aspect ratios. The pile
+uses the same local geometry with the 1080-point artwork reference, default
+spacing, two-thirds bottom-right allocation, and uniform two-line rows.
 The same queue stays attached when the player returns to the browser, so failed
 channels stay marked unavailable even after their error banners expire.
 
