@@ -13,6 +13,8 @@ in with a single line.
 
 **Platforms:** iOS 26 · tvOS 26 · macOS 26 · Swift tools 6.2 (Xcode 26+).
 
+[Run the demo in Xcode](#starter-example) to try the banners before integrating.
+
 ---
 
 ## Install
@@ -416,16 +418,23 @@ honors Reduce Motion.
 A runnable SwiftUI app (iOS **and** tvOS) that exercises both paths —
 `GlassBanner` and a custom `BannerPresentable`, including bottom stacking.
 
-The Xcode project is generated from `Starter/project.yml` with
-[XcodeGen](https://github.com/yonaskolb/XcodeGen) (so it's never stale and never
-committed). Generate it, then open:
+Clone the default branch and open the checked-in
+[`Starter/A1R2BannerStarter.xcodeproj`](Starter/A1R2BannerStarter.xcodeproj):
 
 ```bash
-brew install xcodegen          # once, if you don't have it
-cd Starter
-xcodegen generate
-open A1R2BannerStarter.xcodeproj
+git clone https://github.com/a1r2/A1R2Banner.git
+cd A1R2Banner
+open Starter/A1R2BannerStarter.xcodeproj
 ```
+
+In Xcode 26 or later, select the shared **A1R2BannerStarter** scheme, choose an
+**iPhone/iPad** or **Apple TV** simulator running iOS/tvOS 26 or later, then
+press **⌘R**. Install the matching simulator runtime in Xcode if your destination
+is missing. No XcodeGen, Python, or signing setup is needed to run the demo in
+a simulator. The app uses the Swift package from the same checkout.
+
+If you add or rename Starter or hosted test sources, regenerate the tracked
+project from the repo root with `python3 Validation/generate-project.py Starter`.
 
 Files: `A1R2BannerStarterApp.swift` (entry point), `ContentView.swift` (the demo UI
 + two `bannerOverlay`s), `DemoBanner.swift` (a flexible custom `BannerPresentable`),
@@ -504,18 +513,16 @@ RTL anchors, continuous resizing, measured stacking, background rasterization an
 (macOS) clicks outside clipped content. Raster tests attach PNGs to XCTest results;
 macOS also writes them to its temporary `A1R2BannerLayoutTests` directory.
 
-To build Starter and run these tests on an iOS/tvOS simulator without installing
-XcodeGen, generate a disposable project:
+To run the hosted tests in an iOS simulator from the repo root:
 
 ```bash
-python3 Validation/generate-project.py /private/tmp/A1R2Validation
-xcodebuild -project /private/tmp/A1R2Validation/A1R2BannerStarter.xcodeproj \
+xcodebuild -project Starter/A1R2BannerStarter.xcodeproj \
   -scheme A1R2BannerStarter -destination 'platform=iOS Simulator,id=<UDID>' \
   -derivedDataPath /private/tmp/A1R2Validation/ios -parallel-testing-enabled NO test
 ```
 
-Use a tvOS simulator destination for the TV suite. The generator uses the package
-and Starter sources directly; it changes no package deployment targets.
+Find simulator IDs with `xcrun simctl list devices available`. Use a
+`platform=tvOS Simulator` destination and a separate DerivedData path for Apple TV.
 
 ---
 

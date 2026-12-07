@@ -1,8 +1,9 @@
 #!/usr/bin/env python3
-"""Generate a disposable Xcode project for Starter + the package's hosted tests.
-No XcodeGen installation or checked-in project is required.
-Usage: python3 Validation/generate-project.py /private/tmp/A1R2Validation
+"""Generate the Starter Xcode project and the package's hosted tests.
+Regenerate the checked-in demo: python3 Validation/generate-project.py Starter
+Create a disposable project: python3 Validation/generate-project.py /private/tmp/A1R2Validation
 """
+import os
 import pathlib
 import plistlib
 import sys
@@ -27,14 +28,14 @@ base = dict(ONLY_ACTIVE_ARCH='YES', ALWAYS_SEARCH_USER_PATHS='NO', SWIFT_VERSION
             CODE_SIGNING_ALLOWED='NO', GENERATE_INFOPLIST_FILE='YES', ENABLE_TESTABILITY='YES',
             SWIFT_OPTIMIZATION_LEVEL='-Onone', SDKROOT='auto', TARGETED_DEVICE_FAMILY='1,2,3',
             PRODUCT_NAME='$(TARGET_NAME)', LD_RUNPATH_SEARCH_PATHS='$(inherited) @executable_path/Frameworks @loader_path/Frameworks')
-package = obj('XCLocalSwiftPackageReference', relativePath=str(root))
+package = obj('XCLocalSwiftPackageReference', relativePath=os.path.relpath(root, output))
 children = []
 products = []
 
 def target(name, files, kind, settings):
     sources = []
     for file in files:
-        ref = obj('PBXFileReference', path=str(file), sourceTree='<absolute>', lastKnownFileType='sourcecode.swift')
+        ref = obj('PBXFileReference', path=os.path.relpath(file, output), sourceTree='SOURCE_ROOT', lastKnownFileType='sourcecode.swift')
         children.append(ref)
         sources.append(obj('PBXBuildFile', fileRef=ref))
     source_phase = obj('PBXSourcesBuildPhase', buildActionMask=2147483647, files=sources, runOnlyForDeploymentPostprocessing=0)

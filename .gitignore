@@ -3,4 +3,12 @@
 Packages/
 xcuserdata/
 *.xcodeproj
+!/Starter/A1R2BannerStarter.xcodeproj/
+/Starter/A1R2BannerStarter.xcodeproj/*
+!/Starter/A1R2BannerStarter.xcodeproj/project.pbxproj
+!/Starter/A1R2BannerStarter.xcodeproj/xcshareddata/
+/Starter/A1R2BannerStarter.xcodeproj/xcshareddata/*
+!/Starter/A1R2BannerStarter.xcodeproj/xcshareddata/xcschemes/
+/Starter/A1R2BannerStarter.xcodeproj/xcshareddata/xcschemes/*
+!/Starter/A1R2BannerStarter.xcodeproj/xcshareddata/xcschemes/A1R2BannerStarter.xcscheme
 .swiftpm/
